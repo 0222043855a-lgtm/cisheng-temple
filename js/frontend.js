@@ -79,12 +79,13 @@ window.Frontend = (() => {
     }
   }
 
-  function createEmptyMember(event, prefill = {}) {
+  function createEmptyMember(event, prefill = {}, options = {}) {
     const parsedLunar = Utils.parseLunarString(prefill.lunar_birth || '');
     const autoZodiac = prefill.zodiac || (parsedLunar.rocYear ? Utils.getZodiacByRocYear(parsedLunar.rocYear) : '');
     return {
       _uid: Utils.uid(),
       member_name: prefill.member_name || '',
+      sameAddressAsPrimary: Boolean(options.sameAddressAsPrimary),
       lunarParts: parsedLunar,
       member_data: {
         lunar_birth: prefill.lunar_birth || Utils.buildLunarString(parsedLunar),
@@ -390,8 +391,21 @@ window.Frontend = (() => {
 
           ${(isBanshi || f.address) ? `
             <div class="form-group full">
-              <label class="field-label">現居地址${isBanshi ? '<span class="req">*</span>' : ''}</label>
-              <input type="text" value="${Utils.esc(m.member_data.address)}" placeholder="例：新北市新莊區中正路..."
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <label class="field-label">現居地址${isBanshi ? '<span class="req">*</span>' : ''}</label>
+                ${idx > 0 ? `
+                  <label style="display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:700; color:var(--primary); cursor:pointer;">
+                    <input type="checkbox" style="width:16px; height:16px; accent-color:var(--primary);"
+                      ${m.sameAddressAsPrimary ? 'checked' : ''}
+                      onchange="Frontend.toggleSameAddress(${idx}, this.checked)" />
+                    同主問人地址
+                  </label>
+                ` : ''}
+              </div>
+              <input type="text" id="member-addr-${idx}"
+                value="${Utils.esc(idx > 0 && m.sameAddressAsPrimary ? (formState.members[0]?.member_data?.address || '') : m.member_data.address)}"
+                placeholder="${idx > 0 && m.sameAddressAsPrimary ? '將自動同步主問人地址' : '例：新北市新莊區中正路...'}"
+                ${idx > 0 && m.sameAddressAsPrimary ? 'disabled style="background:#f5efe6; color:#5f5853;"' : ''}
                 oninput="Frontend.updateMemberData(${idx}, 'address', this.value)" />
             </div>
           ` : ''}
@@ -560,12 +574,18 @@ window.Frontend = (() => {
   }
 
   function addMember(prefill = {}) {
-    formState.members.push(createEmptyMember(formState.event, prefill));
+    const primaryAddr = formState.members[0]?.member_data?.address || '';
+    const isCompanion = formState.members.length > 0;
+    const mergedPrefill = isCompanion && !prefill.address ? { ...prefill, address: primaryAddr } : prefill;
+    formState.members.push(createEmptyMember(formState.event, mergedPrefill, { sameAddressAsPrimary: isCompanion }));
     renderRegister(document.getElementById('main-content'));
   }
 
   function removeMember(idx) {
     formState.members.splice(idx, 1);
+    if (formState.members[0]) {
+      formState.members[0].sameAddressAsPrimary = false;
+    }
     renderRegister(document.getElementById('main-content'));
   }
 
@@ -575,6 +595,25 @@ window.Frontend = (() => {
 
   function updateMemberData(idx, key, val) {
     formState.members[idx].member_data[key] = val;
+    if (idx === 0 && key === 'address') {
+      formState.members.forEach((m, i) => {
+        if (i > 0 && m.sameAddressAsPrimary) {
+          m.member_data.address = val;
+          const el = document.getElementById(`member-addr-${i}`);
+          if (el) el.value = val;
+        }
+      });
+    }
+  }
+
+  function toggleSameAddress(idx, checked) {
+    const m = formState.members[idx];
+    if (!m) return;
+    m.sameAddressAsPrimary = checked;
+    if (checked) {
+      m.member_data.address = formState.members[0]?.member_data?.address || '';
+    }
+    renderRegister(document.getElementById('main-content'));
   }
 
   function updateLunarPart(idx, part, val) {
@@ -707,8 +746,21 @@ window.Frontend = (() => {
       App.toast('請至少勾選一位親友');
       return;
     }
-    const picked = chks.map(i => createEmptyMember(formState.event, window._cloudFoundMembers[i]));
-    if (formState.members.length === 1 && !formState.members[0].member_name.trim()) {
+    const isReplacingEmpty = formState.members.length === 1 && !formState.members[0].member_name.trim();
+    const existingPrimaryAddr = isReplacingEmpty
+      ? (window._cloudFoundMembers[chks[0]]?.address || '').trim()
+      : (formState.members[0]?.member_data?.address || '').trim();
+
+    const picked = chks.map((i, orderIdx) => {
+      const saved = window._cloudFoundMembers[i];
+      const isPrimary = isReplacingEmpty && orderIdx === 0;
+      const savedAddr = (saved.address || '').trim();
+      const sameAsPrimary = !isPrimary && (!savedAddr || savedAddr === existingPrimaryAddr);
+      const prefill = sameAsPrimary ? { ...saved, address: existingPrimaryAddr } : saved;
+      return createEmptyMember(formState.event, prefill, { sameAddressAsPrimary: sameAsPrimary });
+    });
+
+    if (isReplacingEmpty) {
       formState.members = picked;
     } else {
       formState.members.push(...picked);
@@ -733,6 +785,9 @@ window.Frontend = (() => {
 
     for (let i = 0; i < formState.members.length; i++) {
       const m = formState.members[i];
+      if (i > 0 && m.sameAddressAsPrimary) {
+        m.member_data.address = formState.members[0]?.member_data?.address || '';
+      }
       if (!m.member_name.trim()) {
         App.toast(`請填寫第 ${i + 1} 位參加者姓名`);
         return;
@@ -1034,6 +1089,7 @@ window.Frontend = (() => {
     removeMember,
     updateMember,
     updateMemberData,
+    toggleSameAddress,
     updateLunarPart,
     toggleBanshiTopic,
     setEmotionStatus,
