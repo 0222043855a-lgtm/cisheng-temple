@@ -158,7 +158,7 @@ window.PrintEngine = (() => {
     const origText = btnEl ? btnEl.textContent : '';
     if (btnEl) {
       btnEl.disabled = true;
-      btnEl.textContent = '⏳ 正在產生高解析 PDF...';
+      btnEl.textContent = '正在產生高解析 PDF...';
     }
 
     // 建立獨立離屏渲染區（不顯示於畫面上，精準 794px 寬度）
@@ -254,11 +254,11 @@ window.PrintEngine = (() => {
       title,
       `
         <div class="alert alert-info" style="margin-bottom:10px;">
-          共 <strong>${sheets.length}</strong> 張問事單（A4 每頁 2 張標準 A5，共 <strong>${Math.ceil(sheets.length / 2)}</strong> 頁）。建議使用「<strong>📥 直接下載標準 A4 PDF</strong>」；若用手機 LINE 開啟被擋下載，請改用 Chrome／Safari 或電腦開啟。
+          共 <strong>${sheets.length}</strong> 張問事單（A4 每頁 2 張標準 A5，共 <strong>${Math.ceil(sheets.length / 2)}</strong> 頁）。建議使用「<strong>直接下載標準 A4 PDF</strong>」；若用手機 LINE 開啟被擋下載，請改用 Chrome／Safari 或電腦開啟。
         </div>
         ${hasCrowded ? `
           <div class="alert alert-warn" style="margin-bottom:10px;">
-            ⚠️ 偵測到部分問事單合併內容較多，系統已自動微縮字體以維持 A5 固定尺寸；若仍覺擁擠，建議先回後台「拆成獨立問事單」。
+            偵測到部分問事單合併內容較多，系統已自動微縮字體以維持 A5 固定尺寸；若仍覺擁擠，建議先回後台「拆成獨立問事單」。
           </div>
         ` : ''}
         <div class="print-preview-stage">
@@ -266,8 +266,8 @@ window.PrintEngine = (() => {
         </div>
         <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="App.closeModal()">關閉預覽</button>
-          <button class="btn btn-outline" id="modal-open-win-btn">🖨️ 另開新分頁列印</button>
-          <button class="btn btn-primary" id="modal-download-pdf-btn">📥 直接下載標準 A4 PDF</button>
+          <button class="btn btn-outline" id="modal-open-win-btn">另開新分頁列印</button>
+          <button class="btn btn-primary" id="modal-download-pdf-btn">直接下載標準 A4 PDF</button>
         </div>
       `,
       { maxWidth: '880px' }

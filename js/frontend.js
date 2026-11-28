@@ -12,7 +12,7 @@ window.Frontend = (() => {
 
   // ---- 1. 活動列表首頁 ----
   async function renderHome(container) {
-    container.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">⏳ 正在載入近期活動...</p></div>`;
+    container.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">正在載入近期活動...</p></div>`;
     try {
       const [events, countsMap] = await Promise.all([
         Store.getEvents(false),
@@ -23,7 +23,7 @@ window.Frontend = (() => {
       container.innerHTML = `
         <div class="section-heading">
           <span>近期開放活動</span>
-          <button class="btn btn-outline btn-sm" onclick="App.navigate('lookup')">🔍 查詢報名／補填後五碼</button>
+          <button class="btn btn-outline btn-sm" onclick="App.navigate('lookup')">查詢報名／補填後五碼</button>
         </div>
         ${events.length === 0 ? `<div class="card"><p class="muted">目前尚未開放任何活動，敬請期待。</p></div>` : ''}
         ${events.map(ev => {
@@ -38,7 +38,7 @@ window.Frontend = (() => {
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
                 <div>
                   <span class="badge ${isBanshi ? 'badge-banshi' : 'badge-general'}">
-                    ${isBanshi ? '🙏 辦事（問事）' : '🏮 宮廟活動'}
+                    ${isBanshi ? '辦事（問事）' : '宮廟活動'}
                   </span>
                   ${isClosed
                     ? `<span class="badge badge-gray">已關閉報名</span>`
@@ -54,10 +54,10 @@ window.Frontend = (() => {
               <p style="margin:0; color:#443e3a;">${Utils.esc(ev.description)}</p>
 
               <div class="event-meta">
-                <span>⏰ 正式截止：${Utils.esc(Utils.formatDateTime(ev.registration_deadline))}</span>
+                <span>正式截止：${Utils.esc(Utils.formatDateTime(ev.registration_deadline))}</span>
                 ${!isBanshi ? `
-                  <span>👥 目前已確認人次：${count}${ev.max_participants ? ' / ' + ev.max_participants : ''}</span>
-                  <span>💰 費用：依所選項目自動計價</span>
+                  <span>目前已確認人次：${count}${ev.max_participants ? ' / ' + ev.max_participants : ''}</span>
+                  <span>費用：依所選項目自動計價</span>
                 ` : ''}
               </div>
 
@@ -153,14 +153,14 @@ window.Frontend = (() => {
       </div>
 
       <div class="card">
-        <span class="badge ${isBanshi ? 'badge-banshi' : 'badge-general'}">${isBanshi ? '🙏 辦事（問事）報名' : '🏮 活動報名'}</span>
+        <span class="badge ${isBanshi ? 'badge-banshi' : 'badge-general'}">${isBanshi ? '辦事（問事）報名' : '活動報名'}</span>
         <h2 style="margin:8px 0 6px;">${Utils.esc(event.title)}</h2>
         <p class="muted" style="margin:0;">活動日期：${Utils.esc(Utils.toRocDate(event.event_date))} ｜ 正式截止：${Utils.esc(Utils.formatDateTime(event.registration_deadline))}</p>
       </div>
 
       ${pastDeadline ? `
         <div class="alert alert-warn">
-          <strong>⚠️ 目前已超過正式報名截止時間</strong><br>
+          <strong>目前已超過正式報名截止時間</strong><br>
           您仍可填寫送出，系統將自動標記為<strong>「逾期報名／候補加單」</strong>，須經廟方後台人員審核核准後方算加單成功。
         </div>
       ` : ''}
@@ -169,9 +169,9 @@ window.Frontend = (() => {
         <div class="card-title">1. 代表人聯絡資料</div>
         <div class="alert alert-info" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
-            <strong>💡 曾經報名過？</strong> 可從雲端一鍵帶入全家人資料，免重新選擇！
+            <strong>曾經報名過？</strong> 可從雲端一鍵帶入全家人資料，免重新選擇！
           </div>
-          <button type="button" class="btn btn-gold btn-sm" onclick="Frontend.openCloudImportModal()">☁️ 帶入歷史親友資料</button>
+          <button type="button" class="btn btn-gold btn-sm" onclick="Frontend.openCloudImportModal()">帶入歷史親友資料</button>
         </div>
 
         <div class="form-grid">
@@ -195,7 +195,7 @@ window.Frontend = (() => {
         </div>
         ${isBanshi ? `
           <div class="alert alert-info" style="font-size:14px;">
-            <strong>📋 辦事規則提醒：</strong>每張問事單<strong>限問兩事</strong>（換符令不在此限）。若同行親友僅問 1 件事（含或不含換符令），廟方系統將自動合併列於主問事單的「問事概要」中。
+            <strong>辦事規則提醒：</strong>每張問事單<strong>限問兩事</strong>（換符令不在此限）。若同行親友僅問 1 件事（含或不含換符令），廟方系統將自動合併列於主問事單的「問事概要」中。
           </div>
         ` : ''}
 
@@ -226,7 +226,7 @@ window.Frontend = (() => {
 
           ${formState.payment_method === 'transfer' ? `
             <div class="sub-box" style="margin-bottom:14px;">
-              <div><strong>🏦 廟方匯款資訊：</strong>${Utils.esc(event.bank_info || '請洽廟方人員')}</div>
+              <div><strong>廟方匯款資訊：</strong>${Utils.esc(event.bank_info || '請洽廟方人員')}</div>
               <div class="form-group" style="margin-top:10px; margin-bottom:0;">
                 <label class="field-label">匯款帳號後五碼（可先送出報名，匯款後再回來輸入手機補填）</label>
                 <input type="text" maxlength="5" value="${Utils.esc(formState.transfer_last5)}" placeholder="若已匯款請填 5 碼數字，尚未匯款可留空"
@@ -236,7 +236,7 @@ window.Frontend = (() => {
           ` : ''}
         ` : `
           <div class="alert alert-success" style="margin-bottom:14px;">
-            🙏 <strong>本辦事活動為隨喜功德</strong>，無須線上繳費或匯款對帳。
+            <strong>本辦事活動為隨喜功德</strong>，無須線上繳費或匯款對帳。
           </div>
         `}
 
@@ -451,7 +451,7 @@ window.Frontend = (() => {
         ` : ''}
 
         <div class="talisman-box">
-          <div class="talisman-box-title">✨ 換符令／換線專區（不計入「限問兩事」上限，可自由加勾）</div>
+          <div class="talisman-box-title">換符令／換線專區（不計入「限問兩事」上限，可自由加勾）</div>
           <div class="chip-group">
             <label class="chip-label ${t.pingan ? 'checked' : ''}">
               <input type="checkbox" ${t.pingan ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'pingan', this.checked)" /> 平安符
@@ -469,7 +469,7 @@ window.Frontend = (() => {
 
           ${t.chefu ? `
             <div class="sub-box" style="background:#fff; margin-top:8px;">
-              <label class="field-label">🚗 車符 — 車牌號碼（選填，多台可用頓號分隔）：</label>
+              <label class="field-label">車符 — 車牌號碼（選填，多台可用頓號分隔）：</label>
               <input type="text" style="margin-top:6px;" value="${Utils.esc(t.chefuPlate || '')}" placeholder="例：ABC-1234"
                 oninput="Frontend.updateTalismanField(${idx}, 'chefuPlate', this.value)" />
             </div>
@@ -683,7 +683,7 @@ window.Frontend = (() => {
   // ---- 雲端常用親友帶入 ----
   function openCloudImportModal() {
     App.openModal(
-      '☁️ 帶入雲端歷史親友資料',
+      '帶入雲端歷史親友資料',
       `
         <p class="muted" style="margin-top:0;">輸入上次登記的<strong>代表人手機</strong>與<strong>查詢密碼</strong>，即可跨手機帶入全家人資料。</p>
         <div class="form-grid">
@@ -706,7 +706,7 @@ window.Frontend = (() => {
     const phone = document.getElementById('imp-phone').value.trim();
     const pin = document.getElementById('imp-pin').value.trim();
     const resBox = document.getElementById('imp-result');
-    resBox.innerHTML = `<p class="muted">⏳ 查詢中...</p>`;
+    resBox.innerHTML = `<p class="muted">查詢中...</p>`;
     try {
       const res = await Store.lookupSavedContacts(phone, pin);
       if (!res.ok) {
@@ -826,7 +826,7 @@ window.Frontend = (() => {
     }
 
     const btn = document.getElementById('submit-reg-btn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ 處理中...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '處理中...'; }
 
     try {
       if (!forceDuplicate) {
@@ -842,7 +842,7 @@ window.Frontend = (() => {
             reasons.push(`姓名 <strong>${Utils.esc(dup.matchedNames.join('、'))}</strong> 已出現在本場活動的報名名單中`);
           }
           App.openModal(
-            '⚠️ 偵測到可能重複報名',
+            '偵測到可能重複報名',
             `
               <div class="alert alert-warn">
                 系統偵測到以下重複資訊：
@@ -926,7 +926,7 @@ window.Frontend = (() => {
     const isBanshi = event.event_type === 'banshi';
     container.innerHTML = `
       <div class="card" style="text-align:center;">
-        <div style="font-size:46px;">${isLate ? '⏳' : '✅'}</div>
+        <div style="font-size:46px;">${isLate ? '' : ''}</div>
         <h2 style="margin:8px 0; color:${isLate ? 'var(--warn)' : 'var(--success)'};">
           ${isLate ? '已送出「逾期加單候補」申請' : '報名成功！'}
         </h2>
@@ -940,7 +940,7 @@ window.Frontend = (() => {
         <div class="reg-code-box">
           <div class="muted">報名編號（日後只要至「查詢／補件」輸入代表人手機號碼即可查詢）</div>
           <div class="reg-code-text">${Utils.esc(reg.reg_code)}</div>
-          <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="Frontend.copyRegCode('${reg.reg_code}')">📋 複製報名編號</button>
+          <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="Frontend.copyRegCode('${reg.reg_code}')">複製報名編號</button>
         </div>
 
         <div style="text-align:left; background:#faf7f2; padding:14px; border-radius:10px; margin-bottom:16px;">
@@ -964,7 +964,7 @@ window.Frontend = (() => {
   function renderLookup(container) {
     container.innerHTML = `
       <div class="card">
-        <div class="card-title">🔍 查詢報名狀態 ／ 補填匯款後五碼</div>
+        <div class="card-title">查詢報名狀態 ／ 補填匯款後五碼</div>
         <p class="muted" style="margin-top:0;">只要輸入您的<strong>代表人手機號碼</strong>，即可查詢所有報名紀錄。</p>
         <div class="form-group">
           <label class="field-label">代表人手機號碼</label>
@@ -983,7 +983,7 @@ window.Frontend = (() => {
       out.innerHTML = `<div class="alert alert-warn">請輸入手機號碼。</div>`;
       return;
     }
-    out.innerHTML = `<div class="card"><p class="muted">⏳ 查詢雲端紀錄中...</p></div>`;
+    out.innerHTML = `<div class="card"><p class="muted">查詢雲端紀錄中...</p></div>`;
     try {
       const list = await Store.findRegistrationsByPhone(phone);
       if (!list.length) {
@@ -992,14 +992,14 @@ window.Frontend = (() => {
       }
 
       const approvalMap = {
-        approved: '<span class="badge badge-open">✅ 正式報名／已核准</span>',
-        pending_review: '<span class="badge badge-late">⏳ 逾期加單待廟方審核</span>',
-        rejected: '<span class="badge badge-danger">❌ 未通過加單審核</span>'
+        approved: '<span class="badge badge-open">正式報名／已核准</span>',
+        pending_review: '<span class="badge badge-late">逾期加單待廟方審核</span>',
+        rejected: '<span class="badge badge-danger">未通過加單審核</span>'
       };
       const payMap = {
         na: '',
         pending: '<span class="badge badge-late">待對帳／未收款</span>',
-        paid: '<span class="badge badge-open">✅ 已確認收款</span>',
+        paid: '<span class="badge badge-open">已確認收款</span>',
         cancelled: '<span class="badge badge-danger">已取消</span>'
       };
 

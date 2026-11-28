@@ -17,7 +17,7 @@ window.Admin = (() => {
         return;
       }
 
-      container.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">⏳ 正在同步雲端資料...</p></div>`;
+      container.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">正在同步雲端資料...</p></div>`;
       const events = await Store.getEvents(true);
       cachedEvents = events;
 
@@ -28,10 +28,10 @@ window.Admin = (() => {
 
       container.innerHTML = `
         <div class="section-heading">
-          <span>🏮 廟方管理後台 <span class="muted" style="font-size:13px;">(${Utils.esc(session.user?.email || '')})</span></span>
+          <span>廟方管理後台 <span class="muted" style="font-size:13px;">(${Utils.esc(session.user?.email || '')})</span></span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" onclick="Admin.openNewEventModal()">＋ 新增活動</button>
-            <button class="btn btn-outline btn-sm" onclick="Admin.render(document.getElementById('main-content'))">🔄 重新整理</button>
+            <button class="btn btn-outline btn-sm" onclick="Admin.render(document.getElementById('main-content'))">重新整理</button>
             <button class="btn btn-danger-outline btn-sm" onclick="Admin.logout()">登出</button>
           </div>
         </div>
@@ -57,16 +57,16 @@ window.Admin = (() => {
               </div>
               ${currentEvent ? `
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
-                  <button class="btn btn-outline btn-sm" onclick="Admin.openEditDeadlineModal('${currentEvent.id}')">⏰ 調整截止時間</button>
+                  <button class="btn btn-outline btn-sm" onclick="Admin.openEditDeadlineModal('${currentEvent.id}')">調整截止時間</button>
                   <button class="btn btn-outline btn-sm" onclick="Admin.toggleEventStatus('${currentEvent.id}')">
-                    ${currentEvent.status === 'open' ? '🔒 關閉報名' : '🔓 重新開放'}
+                    ${currentEvent.status === 'open' ? '關閉報名' : '重新開放'}
                   </button>
                 </div>
               ` : ''}
             </div>
           </div>
 
-          <div id="admin-event-panel"><div class="card"><p class="muted">⏳ 載入報名名單中...</p></div></div>
+          <div id="admin-event-panel"><div class="card"><p class="muted">載入報名名單中...</p></div></div>
         `}
       `;
 
@@ -88,7 +88,7 @@ window.Admin = (() => {
   function renderLogin(container) {
     container.innerHTML = `
       <div class="card" style="max-width:440px; margin:32px auto;">
-        <div class="card-title">🔐 廟方管理後台登入</div>
+        <div class="card-title">廟方管理後台登入</div>
         <p class="muted" style="margin-top:0;">請使用於 Supabase 建立的管理員 Email 與密碼登入。</p>
         <div class="form-group">
           <label class="field-label">管理員 Email</label>
@@ -111,7 +111,7 @@ window.Admin = (() => {
       return;
     }
     const btn = document.getElementById('admin-login-btn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ 驗證中...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '驗證中...'; }
     const res = await Store.loginAdmin(email, pwd);
     if (res.ok) {
       App.toast('登入成功！歡迎進入慈聖宮管理後台');
@@ -150,7 +150,7 @@ window.Admin = (() => {
       ? new Date(new Date(ev.registration_deadline).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       : '';
     App.openModal(
-      '⏰ 調整正式報名截止時間',
+      '調整正式報名截止時間',
       `
         <p class="muted" style="margin-top:0;">超過此時間後，信徒於原表單送出的報名將自動標記為<strong>「逾期加單候補」</strong>，須由後台審核。</p>
         <div class="form-group">
@@ -296,22 +296,22 @@ window.Admin = (() => {
 
       <div class="card" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-gold" onclick="Admin.openOnsiteAddModal('${event.id}')">⚡ 現場快速加單</button>
-          <button class="btn btn-primary" onclick="Admin.previewAllSheets('${event.id}')">📥 預覽／下載問事單 PDF（A4 2張/頁）</button>
+          <button class="btn btn-gold" onclick="Admin.openOnsiteAddModal('${event.id}')">現場快速加單</button>
+          <button class="btn btn-primary" onclick="Admin.previewAllSheets('${event.id}')">預覽／下載問事單 PDF（A4 2張/頁）</button>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-outline btn-sm" onclick="Admin.renumberAllSequential('${event.id}')">🔢 依目前順序重新連號</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.renumberAllSequential('${event.id}')">依目前順序重新連號</button>
           <button class="btn btn-outline btn-sm" onclick="Admin.autoFillQueueNumbers('${event.id}')">＋ 補齊空編號</button>
-          <button class="btn btn-outline btn-sm" onclick="Admin.exportBanshiCSV('${event.id}')">📥 匯出名單 CSV</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.exportBanshiCSV('${event.id}')">匯出名單 CSV</button>
         </div>
       </div>
 
       <div class="tabs">
         <button class="tab-btn ${banshiSubTab === 'sheets' ? 'active' : ''}" onclick="Admin.setBanshiTab('sheets')">
-          📋 問事單排程與拆合（${approvedSheets.length} 張）
+          問事單排程與拆合（${approvedSheets.length} 張）
         </button>
         <button class="tab-btn ${banshiSubTab === 'pending' ? 'active' : ''}" onclick="Admin.setBanshiTab('pending')">
-          ⏳ 逾期待審核加單 ${pendingRegs.length ? `(${pendingRegs.length})` : ''}
+          逾期待審核加單 ${pendingRegs.length ? `(${pendingRegs.length})` : ''}
         </button>
       </div>
 
@@ -342,7 +342,7 @@ window.Admin = (() => {
 
     container.innerHTML = `
       <div class="alert alert-info" style="font-size:14px; padding:10px 14px;">
-        💡 <strong>排號小技巧：</strong>可直接<strong>拖曳卡片</strong>或按 <strong>▲／▼</strong> 調整順序；手打編號若撞號會<strong>自動往後順延</strong>。同一報名人的多張問事單會自動共用主號並標示為 <code>1-1</code>、<code>1-2</code>。
+        <strong>排號小技巧：</strong>可直接<strong>拖曳卡片</strong>或按 <strong>▲／▼</strong> 調整順序；手打編號若撞號會<strong>自動往後順延</strong>。同一報名人的多張問事單會自動共用主號並標示為 <code>1-1</code>、<code>1-2</code>。
       </div>
     ` + sheets.map((sh, idx) => {
       const p = sh.primaryMember;
@@ -356,7 +356,7 @@ window.Admin = (() => {
 
       const srcBadge =
         sh.registration.submission_type === 'onsite'
-          ? '<span class="badge badge-general">⚡ 現場加單</span>'
+          ? '<span class="badge badge-general">現場加單</span>'
           : sh.registration.submission_type === 'late'
             ? '<span class="badge badge-late">逾期核准</span>'
             : '<span class="badge badge-open">正式報名</span>';
@@ -396,18 +396,18 @@ window.Admin = (() => {
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               ${canMergeBack ? `
                 <button class="btn btn-outline btn-sm" onclick="Admin.mergeToSheet('${p.id}', '${mainSameRegSheet.sheet_group_id}')">
-                  🔗 合併回主單「${Utils.esc(mainSameRegSheet.primaryMember.member_name)}」
+                  合併回主單「${Utils.esc(mainSameRegSheet.primaryMember.member_name)}」
                 </button>
               ` : ''}
               <button class="btn btn-primary btn-sm" onclick="Admin.previewSingleSheet('${event.id}', '${sh.sheet_group_id}')">
-                📥 單張預覽／下載 PDF
+                單張預覽／下載 PDF
               </button>
             </div>
           </div>
 
           ${metrics.isOvercrowded ? `
             <div class="alert alert-warn" style="padding:10px 12px; margin-bottom:10px; font-size:14px;">
-              ⚠️ <strong>本單合併內容偏多</strong>：為維持 A5 大小不跑版，列印時已自動縮字；建議點擊下方「✂️ 拆成獨立問事單」。
+              <strong>本單合併內容偏多</strong>：為維持 A5 大小不跑版，列印時已自動縮字；建議點擊下方「拆成獨立問事單」。
             </div>
           ` : ''}
 
@@ -422,11 +422,11 @@ window.Admin = (() => {
 
           ${sh.mergedMembers.length > 0 ? `
             <div style="margin-top:10px;">
-              <div class="muted" style="font-weight:700;">📎 合併印於此張問事單「問事概要」內的同行親友：</div>
+              <div class="muted" style="font-weight:700;">合併印於此張問事單「問事概要」內的同行親友：</div>
               ${sh.mergedMembers.map(m => `
                 <div class="merged-pill">
                   <span>${Utils.esc(Utils.formatMergedMemberLine(m))}</span>
-                  <button class="btn btn-outline btn-sm" onclick="Admin.splitSheet('${m.id}')">✂️ 拆成獨立問事單</button>
+                  <button class="btn btn-outline btn-sm" onclick="Admin.splitSheet('${m.id}')">拆成獨立問事單</button>
                 </div>
               `).join('')}
             </div>
@@ -445,13 +445,13 @@ window.Admin = (() => {
       <div class="card" style="border-left:5px solid var(--warn);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
           <div>
-            <span class="badge badge-late">⏳ 逾期報名</span>
+            <span class="badge badge-late">逾期報名</span>
             <strong style="font-size:18px; margin-left:6px;">${Utils.esc(reg.rep_name)}（${Utils.esc(reg.rep_phone)}）</strong>
             <span class="muted">編號：${Utils.esc(reg.reg_code)} ｜ 送出時間：${Utils.esc(Utils.formatDateTime(reg.created_at))}</span>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-success btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'approved')">✅ 核准加單</button>
-            <button class="btn btn-danger-outline btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'rejected')">❌ 婉拒</button>
+            <button class="btn btn-success btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'approved')">核准加單</button>
+            <button class="btn btn-danger-outline btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'rejected')">婉拒</button>
           </div>
         </div>
         ${reg.note ? `<div class="alert alert-warn" style="padding:8px 12px; margin-bottom:10px;">信徒備註：${Utils.esc(reg.note)}</div>` : ''}
@@ -620,7 +620,7 @@ window.Admin = (() => {
 
   async function reviewLateReg(regId, decision) {
     await Store.updateRegistration(regId, { approval_status: decision });
-    App.toast(decision === 'approved' ? '✅ 已核准加單！' : '已婉拒該筆逾期加單');
+    App.toast(decision === 'approved' ? '已核准加單！' : '已婉拒該筆逾期加單');
     render(document.getElementById('main-content'));
   }
 
@@ -674,10 +674,10 @@ window.Admin = (() => {
     const days = Array.from({ length: 30 }, (_, i) => String(i + 1).padStart(2, '0'));
 
     App.openModal(
-      '⚡ 現場快速加單（存檔即核准並可單張下載 PDF）',
+      '現場快速加單（存檔即核准並可單張下載 PDF）',
       `
         <div class="sub-box" style="margin-top:0; margin-bottom:14px;">
-          <label class="field-label">🔍 快速帶入舊信徒資料（輸入手機，後台免密碼）</label>
+          <label class="field-label">快速帶入舊信徒資料（輸入手機，後台免密碼）</label>
           <div style="display:flex; gap:8px; margin-top:6px;">
             <input type="tel" id="os-search-phone" placeholder="輸入手機號碼搜尋雲端舊資料" />
             <button type="button" class="btn btn-gold btn-sm" onclick="Admin.onsiteLookupPhone()">搜尋帶入</button>
@@ -757,7 +757,7 @@ window.Admin = (() => {
         </div>
 
         <div class="talisman-box" style="margin-bottom:12px;">
-          <div class="talisman-box-title">✨ 換符令／換線專區（不計入兩事上限）</div>
+          <div class="talisman-box-title">換符令／換線專區（不計入兩事上限）</div>
           <div class="chip-group">
             <label class="chip-label"><input type="checkbox" id="os-pingan" /> 平安符</label>
             <label class="chip-label"><input type="checkbox" id="os-chefu" onchange="document.getElementById('os-chefu-wrap').style.display=this.checked?'block':'none'" /> 車符</label>
@@ -765,7 +765,7 @@ window.Admin = (() => {
             <label class="chip-label"><input type="checkbox" id="os-hx" onchange="document.getElementById('os-hx-wrap').style.display=this.checked?'block':'none'" /> 換線</label>
           </div>
           <div id="os-chefu-wrap" style="display:none; margin-top:8px;">
-            <input type="text" id="os-chefu-plate" placeholder="🚗 車牌號碼（選填，例：ABC-1234）" />
+            <input type="text" id="os-chefu-plate" placeholder="車牌號碼（選填，例：ABC-1234）" />
           </div>
           <div id="os-hx-wrap" style="display:none; margin-top:8px;">
             <label style="margin-right:12px;"><input type="radio" name="os-hx-type" value="單圈" checked /> 單圈</label>
@@ -787,7 +787,7 @@ window.Admin = (() => {
 
         <div style="display:flex; gap:10px; justify-content:flex-end;">
           <button class="btn btn-outline" onclick="App.closeModal()">取消</button>
-          <button class="btn btn-primary" onclick="Admin.submitOnsiteAdd('${eventId}')">儲存並立即預覽補印 📥</button>
+          <button class="btn btn-primary" onclick="Admin.submitOnsiteAdd('${eventId}')">儲存並立即預覽補印 </button>
         </div>
       `,
       { maxWidth: '720px' }
@@ -802,7 +802,7 @@ window.Admin = (() => {
   async function onsiteLookupPhone() {
     const phone = document.getElementById('os-search-phone').value.trim();
     const box = document.getElementById('os-lookup-list');
-    box.innerHTML = `<span class="muted">⏳ 搜尋中...</span>`;
+    box.innerHTML = `<span class="muted">搜尋中...</span>`;
     try {
       const res = await Store.lookupSavedContacts(phone, '', true);
       if (!res.ok || !res.members.length) {
@@ -961,7 +961,7 @@ window.Admin = (() => {
 
       ${itemStats.size > 0 ? `
         <div class="card" style="padding:14px 18px;">
-          <strong>📊 各項目統計：</strong>
+          <strong>各項目統計：</strong>
           <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:8px;">
             ${Array.from(itemStats.entries()).map(([k, v]) => `<span class="badge badge-general">${Utils.esc(k)}：${v}</span>`).join('')}
           </div>
@@ -979,7 +979,7 @@ window.Admin = (() => {
               <option value="paid" ${generalFilter === 'paid' ? 'selected' : ''}>已收款</option>
             </select>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="Admin.exportGeneralCSV('${event.id}')">📥 匯出明細 CSV（每人一列）</button>
+          <button class="btn btn-primary btn-sm" onclick="Admin.exportGeneralCSV('${event.id}')">匯出明細 CSV（每人一列）</button>
         </div>
 
         <div class="table-wrap">
@@ -1010,8 +1010,8 @@ window.Admin = (() => {
                   <td><strong>NT$ ${Number(r.total_amount || 0).toLocaleString()}</strong></td>
                   <td>
                     ${r.payment_status === 'paid'
-                      ? `<span class="badge badge-open">✅ 已收款</span><br><button class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'pending')">改回待對帳</button>`
-                      : `<span class="badge badge-late">⏳ 待對帳</span><br><button class="btn btn-success btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'paid')">✅ 確認收款</button>`
+                      ? `<span class="badge badge-open">已收款</span><br><button class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'pending')">改回待對帳</button>`
+                      : `<span class="badge badge-late">待對帳</span><br><button class="btn btn-success btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'paid')">確認收款</button>`
                     }
                   </td>
                 </tr>
@@ -1076,10 +1076,10 @@ window.Admin = (() => {
           <label class="field-label">活動類型<span class="req">*</span></label>
           <div class="chip-group">
             <label class="chip-label checked">
-              <input type="radio" name="ne-type" value="banshi" checked onchange="Admin.toggleNewEventType('banshi')" /> 🙏 辦事（問事專屬模式）
+              <input type="radio" name="ne-type" value="banshi" checked onchange="Admin.toggleNewEventType('banshi')" /> 辦事（問事專屬模式）
             </label>
             <label class="chip-label">
-              <input type="radio" name="ne-type" value="general" onchange="Admin.toggleNewEventType('general')" /> 🏮 一般收費活動（進香／法會／點燈）
+              <input type="radio" name="ne-type" value="general" onchange="Admin.toggleNewEventType('general')" /> 一般收費活動（進香／法會／點燈）
             </label>
           </div>
         </div>
