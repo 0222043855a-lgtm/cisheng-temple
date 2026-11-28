@@ -122,16 +122,18 @@ window.Store = (() => {
     const { error: e1 } = await sb.from('registrations').insert(newReg);
     if (e1) throw e1;
 
-    let preparedMembers = membersPayload.map(m => ({
+    const baseMs = Date.now();
+    let preparedMembers = membersPayload.map((m, idx) => ({
       id: Utils.uid(),
       registration_id: regId,
       member_name: m.member_name,
-      member_data: m.member_data || {},
+      member_data: { ...(m.member_data || {}), _order: idx },
       selected_items: m.selected_items || {},
       subtotal: m.subtotal || 0,
       sheet_group_id: null,
       is_primary_on_sheet: true,
-      queue_number: null
+      queue_number: null,
+      created_at: new Date(baseMs + idx * 10).toISOString()
     }));
 
     if (eventObj && eventObj.event_type === 'banshi') {

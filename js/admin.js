@@ -206,6 +206,24 @@ window.Admin = (() => {
       const sheets = Array.from(sheetMap.values());
       if (sheets.length === 0) return;
 
+      // 確保同報名人的「主問事人／代表人原主單」永遠排第一張 (X-1)，不會因拆單 UPDATE 而跳位
+      const repNameTrim = String(reg.rep_name || '').trim();
+      sheets.sort((a, b) => {
+        const aIsRep = String(a.primaryMember?.member_name || '').trim() === repNameTrim ? 0 : 1;
+        const bIsRep = String(b.primaryMember?.member_name || '').trim() === repNameTrim ? 0 : 1;
+        if (aIsRep !== bIsRep) return aIsRep - bIsRep;
+
+        const aOrd = a.primaryMember?.member_data?._order;
+        const bOrd = b.primaryMember?.member_data?._order;
+        if (typeof aOrd === 'number' && typeof bOrd === 'number' && aOrd !== bOrd) return aOrd - bOrd;
+
+        const aTime = new Date(a.primaryMember?.created_at || 0).getTime();
+        const bTime = new Date(b.primaryMember?.created_at || 0).getTime();
+        if (aTime !== bTime) return aTime - bTime;
+
+        return String(a.primaryMember?.id || '').localeCompare(String(b.primaryMember?.id || ''));
+      });
+
       // 同一報名人共用同一個主號（取任一已編號之主單號碼）
       let baseQueue = null;
       for (const sh of sheets) {
@@ -343,10 +361,8 @@ window.Admin = (() => {
             ? '<span class="badge badge-late">逾期核准</span>'
             : '<span class="badge badge-open">正式報名</span>';
 
-      const prevSameRegSheet = sheets
-        .slice(0, idx)
-        .reverse()
-        .find(other => other.registration.id === regId);
+      const mainSameRegSheet = sheets.find(other => other.registration.id === regId);
+      const canMergeBack = sh.sub_index > 1 && mainSameRegSheet && mainSameRegSheet.sheet_group_id !== sh.sheet_group_id && sh.mergedMembers.length === 0;
 
       return `
         <div class="sheet-admin-card draggable-card" draggable="true"
@@ -378,9 +394,9 @@ window.Admin = (() => {
               <span class="muted">（代表人：${Utils.esc(sh.registration.rep_name)} ${Utils.esc(sh.registration.rep_phone)}）</span>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              ${prevSameRegSheet && sh.mergedMembers.length === 0 ? `
-                <button class="btn btn-outline btn-sm" onclick="Admin.mergeToSheet('${p.id}', '${prevSameRegSheet.sheet_group_id}')">
-                  🔗 合併至「${Utils.esc(prevSameRegSheet.primaryMember.member_name)}」單內
+              ${canMergeBack ? `
+                <button class="btn btn-outline btn-sm" onclick="Admin.mergeToSheet('${p.id}', '${mainSameRegSheet.sheet_group_id}')">
+                  🔗 合併回主單「${Utils.esc(mainSameRegSheet.primaryMember.member_name)}」
                 </button>
               ` : ''}
               <button class="btn btn-primary btn-sm" onclick="Admin.previewSingleSheet('${event.id}', '${sh.sheet_group_id}')">
