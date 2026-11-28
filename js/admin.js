@@ -174,13 +174,14 @@ window.Admin = (() => {
   }
 
   // ============================================================
-  // 辦事（問事）專屬後台面板
+  // 辦事（問事）專屬後台面板（含同報名人共用主號與 1-1 / 1-2 子編號）
   // ============================================================
-  function buildApprovedSheets(regs) {
+  function buildApprovedRegGroups(regs) {
     const approvedRegs = regs.filter(r => r.approval_status === 'approved');
-    const sheetMap = new Map();
+    const regGroups = [];
 
     approvedRegs.forEach(reg => {
+      const sheetMap = new Map();
       (reg.members || []).forEach(m => {
         const gid = m.sheet_group_id || m.id;
         if (!sheetMap.has(gid)) {
@@ -201,20 +202,63 @@ window.Admin = (() => {
           entry.mergedMembers.push(m);
         }
       });
+
+      const sheets = Array.from(sheetMap.values());
+      if (sheets.length === 0) return;
+
+      // 同一報名人共用同一個主號（取任一已編號之主單號碼）
+      let baseQueue = null;
+      for (const sh of sheets) {
+        const q = sh.primaryMember?.queue_number;
+        if (q !== null && q !== undefined && !isNaN(Number(q))) {
+          baseQueue = Number(q);
+          break;
+        }
+      }
+
+      regGroups.push({
+        registration: reg,
+        baseQueue,
+        sheets
+      });
     });
 
-    const list = Array.from(sheetMap.values());
-    list.sort((a, b) => {
-      const qa = a.primaryMember?.queue_number;
-      const qb = b.primaryMember?.queue_number;
-      const ha = qa !== null && qa !== undefined;
-      const hb = qb !== null && qb !== undefined;
-      if (ha && hb) return qa - qb;
+    // 依主號由小到大排序（未編號排在後面，依報名時間）
+    regGroups.sort((a, b) => {
+      const ha = a.baseQueue !== null;
+      const hb = b.baseQueue !== null;
+      if (ha && hb) {
+        if (a.baseQueue !== b.baseQueue) return a.baseQueue - b.baseQueue;
+        return new Date(a.registration.created_at) - new Date(b.registration.created_at);
+      }
       if (ha) return -1;
       if (hb) return 1;
       return new Date(a.registration.created_at) - new Date(b.registration.created_at);
     });
-    return list;
+
+    // 計算每張問事單的列印編號（單張為 "1"，同報名人多張為 "1-1"、"1-2"）
+    regGroups.forEach((grp, gIdx) => {
+      const multi = grp.sheets.length > 1;
+      grp.sheets.forEach((sh, sIdx) => {
+        sh.base_queue_number = grp.baseQueue;
+        sh.reg_group_index = gIdx;
+        sh.reg_group_total = regGroups.length;
+        sh.reg_sheet_count = grp.sheets.length;
+        sh.sub_index = sIdx + 1;
+        sh.display_queue_number =
+          grp.baseQueue === null
+            ? ''
+            : multi
+              ? `${grp.baseQueue}-${sIdx + 1}`
+              : String(grp.baseQueue);
+      });
+    });
+
+    return regGroups;
+  }
+
+  function buildApprovedSheets(regs) {
+    return buildApprovedRegGroups(regs).flatMap(g => g.sheets);
   }
 
   function renderBanshiPanel(container, event, regs) {
@@ -238,7 +282,8 @@ window.Admin = (() => {
           <button class="btn btn-primary" onclick="Admin.previewAllSheets('${event.id}')">📥 預覽／下載問事單 PDF（A4 2張/頁）</button>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-outline btn-sm" onclick="Admin.autoFillQueueNumbers('${event.id}')">🔢 自動補齊空編號</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.renumberAllSequential('${event.id}')">🔢 依目前順序重新連號</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.autoFillQueueNumbers('${event.id}')">＋ 補齊空編號</button>
           <button class="btn btn-outline btn-sm" onclick="Admin.exportBanshiCSV('${event.id}')">📥 匯出名單 CSV</button>
         </div>
       </div>
@@ -269,19 +314,27 @@ window.Admin = (() => {
     if (ev) renderBanshiPanel(document.getElementById('admin-event-panel'), ev, cachedRegs);
   }
 
+  let draggingRegId = null;
+
   function renderBanshiSheetsTab(container, event, sheets) {
     if (sheets.length === 0) {
       container.innerHTML = `<div class="card"><p class="muted">目前尚無已核准的問事單。</p></div>`;
       return;
     }
 
-    container.innerHTML = sheets.map((sh, idx) => {
+    container.innerHTML = `
+      <div class="alert alert-info" style="font-size:14px; padding:10px 14px;">
+        💡 <strong>排號小技巧：</strong>可直接<strong>拖曳卡片</strong>或按 <strong>▲／▼</strong> 調整順序；手打編號若撞號會<strong>自動往後順延</strong>。同一報名人的多張問事單會自動共用主號並標示為 <code>1-1</code>、<code>1-2</code>。
+      </div>
+    ` + sheets.map((sh, idx) => {
       const p = sh.primaryMember;
       const md = p.member_data || {};
       const banshi = p.selected_items || {};
       const topics = Utils.formatTopicsShort(banshi);
       const talismans = Utils.formatTalismanLines(banshi.talisman || {});
       const metrics = PrintEngine.estimateSummaryMetrics(sh);
+      const regId = sh.registration.id;
+      const isMulti = sh.reg_sheet_count > 1;
 
       const srcBadge =
         sh.registration.submission_type === 'onsite'
@@ -293,19 +346,35 @@ window.Admin = (() => {
       const prevSameRegSheet = sheets
         .slice(0, idx)
         .reverse()
-        .find(other => other.registration.id === sh.registration.id);
+        .find(other => other.registration.id === regId);
 
       return `
-        <div class="sheet-admin-card">
+        <div class="sheet-admin-card draggable-card" draggable="true"
+          data-reg-id="${regId}"
+          ondragstart="Admin.onDragStart(event, '${regId}')"
+          ondragover="Admin.onDragOver(event)"
+          ondragleave="Admin.onDragLeave(event)"
+          ondrop="Admin.onDrop(event, '${regId}')"
+          ondragend="Admin.onDragEnd(event)">
           <div class="sheet-admin-top">
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="drag-handle" title="按住拖曳調整順序">⠿</span>
+              <div style="display:inline-flex; gap:4px;">
+                <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;" title="往前移一位"
+                  ${sh.reg_group_index === 0 ? 'disabled' : ''}
+                  onclick="Admin.moveRegGroup('${regId}', -1)">▲</button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;" title="往後移一位"
+                  ${sh.reg_group_index >= sh.reg_group_total - 1 ? 'disabled' : ''}
+                  onclick="Admin.moveRegGroup('${regId}', 1)">▼</button>
+              </div>
               <label style="font-weight:700; font-size:14px;">編號：</label>
-              <input type="number" class="queue-input" placeholder="手動"
-                value="${p.queue_number ?? ''}"
-                onchange="Admin.updateQueueNumber('${sh.sheet_group_id}', this.value)" />
+              <input type="number" min="1" class="queue-input" placeholder="手動"
+                value="${sh.base_queue_number ?? ''}"
+                onchange="Admin.updateQueueNumber('${regId}', this.value)" />
+              ${isMulti && sh.display_queue_number ? `<span class="sub-queue-tag">印出：${Utils.esc(sh.display_queue_number)}</span>` : ''}
               <strong style="font-size:18px;">${Utils.esc(p.member_name)}</strong>
               ${srcBadge}
-              <span class="badge badge-gray">列印字級：${metrics.sizeLabel}</span>
+              <span class="badge badge-gray">字級：${metrics.sizeLabel}</span>
               <span class="muted">（代表人：${Utils.esc(sh.registration.rep_name)} ${Utils.esc(sh.registration.rep_phone)}）</span>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -382,26 +451,142 @@ window.Admin = (() => {
     `).join('');
   }
 
-  async function updateQueueNumber(sheetGroupId, val) {
-    await Store.setSheetQueueNumber(sheetGroupId, val);
-    App.toast('已更新問事單編號');
+  // 手動改號：同報名人同步改號；若撞號則自動將原本佔用者往後順延 +1
+  async function updateQueueNumber(registrationId, rawVal) {
+    const trimmed = String(rawVal ?? '').trim();
+    if (trimmed === '') {
+      await Store.setRegistrationQueueNumber(registrationId, null);
+      App.toast('已清除該組編號');
+      render(document.getElementById('main-content'));
+      return;
+    }
+
+    const targetNum = parseInt(trimmed, 10);
+    if (isNaN(targetNum) || targetNum < 1) {
+      App.toast('請輸入大於 0 的整數編號');
+      render(document.getElementById('main-content'));
+      return;
+    }
+
+    const groups = buildApprovedRegGroups(cachedRegs);
+    const occupied = new Map();
+    groups.forEach(g => {
+      if (g.registration.id !== registrationId && g.baseQueue !== null) {
+        occupied.set(g.baseQueue, g.registration.id);
+      }
+    });
+
+    const updates = [{ registrationId, queueNum: targetNum }];
+    let cur = targetNum;
+    let shiftedCount = 0;
+    const toShift = [];
+    while (occupied.has(cur)) {
+      toShift.push({ registrationId: occupied.get(cur), nextNum: cur + 1 });
+      cur += 1;
+    }
+    toShift.forEach(item => {
+      updates.push({ registrationId: item.registrationId, queueNum: item.nextNum });
+      shiftedCount += 1;
+    });
+
+    await Store.batchSetRegistrationQueueNumbers(updates);
+    App.toast(shiftedCount > 0 ? `已設為 ${targetNum} 號（原佔用者已自動往後順延 ${shiftedCount} 組）` : `已更新編號為 ${targetNum} 號`);
     render(document.getElementById('main-content'));
   }
 
-  async function autoFillQueueNumbers(eventId) {
-    const sheets = buildApprovedSheets(cachedRegs);
+  // 一鍵依目前畫面順序重新連號 (1, 2, 3...)
+  async function renumberAllSequential() {
+    const groups = buildApprovedRegGroups(cachedRegs);
+    if (groups.length === 0) return;
+    const pairs = groups.map((g, i) => ({
+      registrationId: g.registration.id,
+      queueNum: i + 1
+    }));
+    await Store.batchSetRegistrationQueueNumbers(pairs);
+    App.toast(`已依目前順序重新連號（共 ${groups.length} 組，多單自動標示子編號）`);
+    render(document.getElementById('main-content'));
+  }
+
+  // 僅補齊尚未編號的新單／加單（不動已編好的舊號）
+  async function autoFillQueueNumbers() {
+    const groups = buildApprovedRegGroups(cachedRegs);
     let maxNum = 0;
-    sheets.forEach(s => {
-      const q = s.primaryMember?.queue_number;
-      if (typeof q === 'number' && q > maxNum) maxNum = q;
+    groups.forEach(g => {
+      if (g.baseQueue !== null && g.baseQueue > maxNum) maxNum = g.baseQueue;
     });
-    for (const s of sheets) {
-      if (s.primaryMember.queue_number === null || s.primaryMember.queue_number === undefined) {
+    const pairs = [];
+    groups.forEach(g => {
+      if (g.baseQueue === null) {
         maxNum += 1;
-        await Store.setSheetQueueNumber(s.sheet_group_id, maxNum);
+        pairs.push({ registrationId: g.registration.id, queueNum: maxNum });
       }
+    });
+    if (pairs.length === 0) {
+      App.toast('目前所有問事單皆已編號完成');
+      return;
     }
-    App.toast('已自動補齊所有未編號之問事單');
+    await Store.batchSetRegistrationQueueNumbers(pairs);
+    App.toast(`已自動補齊 ${pairs.length} 組空編號`);
+    render(document.getElementById('main-content'));
+  }
+
+  // 上下箭頭移動整組報名人並即時重新連號
+  async function moveRegGroup(registrationId, delta) {
+    const groups = buildApprovedRegGroups(cachedRegs);
+    const idx = groups.findIndex(g => g.registration.id === registrationId);
+    const targetIdx = idx + delta;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= groups.length) return;
+    const [moved] = groups.splice(idx, 1);
+    groups.splice(targetIdx, 0, moved);
+
+    const pairs = groups.map((g, i) => ({
+      registrationId: g.registration.id,
+      queueNum: i + 1
+    }));
+    await Store.batchSetRegistrationQueueNumbers(pairs);
+    App.toast('已調整順序並同步更新編號');
+    render(document.getElementById('main-content'));
+  }
+
+  // 拖曳排序事件
+  function onDragStart(e, regId) {
+    draggingRegId = regId;
+    e.dataTransfer.effectAllowed = 'move';
+    e.currentTarget.classList.add('dragging');
+  }
+  function onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over');
+  }
+  function onDragLeave(e) {
+    e.currentTarget.classList.remove('drag-over');
+  }
+  function onDragEnd(e) {
+    draggingRegId = null;
+    document.querySelectorAll('.sheet-admin-card').forEach(el => {
+      el.classList.remove('dragging', 'drag-over');
+    });
+  }
+  async function onDrop(e, targetRegId) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    if (!draggingRegId || draggingRegId === targetRegId) return;
+
+    const groups = buildApprovedRegGroups(cachedRegs);
+    const fromIdx = groups.findIndex(g => g.registration.id === draggingRegId);
+    const toIdx = groups.findIndex(g => g.registration.id === targetRegId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const [moved] = groups.splice(fromIdx, 1);
+    groups.splice(toIdx, 0, moved);
+
+    const pairs = groups.map((g, i) => ({
+      registrationId: g.registration.id,
+      queueNum: i + 1
+    }));
+    await Store.batchSetRegistrationQueueNumbers(pairs);
+    App.toast('已拖曳調整順序並同步更新編號');
     render(document.getElementById('main-content'));
   }
 
@@ -437,14 +622,16 @@ window.Admin = (() => {
 
   function exportBanshiCSV(eventId) {
     const event = cachedEvents.find(e => e.id === eventId);
-    const regs = cachedRegs.filter(r => r.approval_status === 'approved');
+    const sheets = buildApprovedSheets(cachedRegs);
     const headers = ['編號', '報名來源', '代表人', '代表人手機', '問事人姓名', '農曆出生日期', '時辰', '生肖', '地址', '請示事項', '換線／換符', '問事概要', '是否獨立單'];
     const rows = [];
-    regs.forEach(reg => {
-      (reg.members || []).forEach(m => {
+    sheets.forEach(sh => {
+      const reg = sh.registration;
+      const allInSheet = [sh.primaryMember, ...sh.mergedMembers];
+      allInSheet.forEach((m, idx) => {
         const md = m.member_data || {};
         rows.push([
-          m.queue_number ?? '',
+          sh.display_queue_number || '',
           reg.submission_type === 'onsite' ? '現場加單' : reg.submission_type === 'late' ? '逾期核准' : '正式報名',
           reg.rep_name,
           reg.rep_phone,
@@ -456,7 +643,7 @@ window.Admin = (() => {
           Utils.formatTopicsShort(m.selected_items).join('、'),
           Utils.formatTalismanLines(m.selected_items?.talisman).join('、'),
           Utils.getBanshiSummaryLines(m.selected_items).join(' / '),
-          m.is_primary_on_sheet ? '獨立單' : '合併於主單'
+          idx === 0 ? '獨立單' : '合併於主單'
         ]);
       });
     });
@@ -1009,7 +1196,14 @@ window.Admin = (() => {
     saveDeadline,
     setBanshiTab,
     updateQueueNumber,
+    renumberAllSequential,
     autoFillQueueNumbers,
+    moveRegGroup,
+    onDragStart,
+    onDragOver,
+    onDragLeave,
+    onDragEnd,
+    onDrop,
     splitSheet,
     mergeToSheet,
     reviewLateReg,

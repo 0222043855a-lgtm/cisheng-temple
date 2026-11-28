@@ -53,7 +53,9 @@ window.PrintEngine = (() => {
 
     const rocDate = Utils.toRocDate(event.event_date);
     const lunarFull = `${md.lunar_birth || ''}${md.shichen || ''}`;
-    const qNum = p.queue_number !== null && p.queue_number !== undefined ? p.queue_number : '';
+    const qNum = sheet.display_queue_number !== undefined
+      ? sheet.display_queue_number
+      : (p.queue_number !== null && p.queue_number !== undefined ? String(p.queue_number) : '');
 
     const metrics = estimateSummaryMetrics(sheet);
 

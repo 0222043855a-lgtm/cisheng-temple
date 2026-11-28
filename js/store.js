@@ -196,6 +196,24 @@ window.Store = (() => {
     if (error) throw error;
   }
 
+  // 同報名人（同 registration_id）的所有獨立問事單共用同一個主號
+  async function setRegistrationQueueNumber(registrationId, queueNum) {
+    const val = (queueNum === '' || queueNum === null || isNaN(Number(queueNum))) ? null : Number(queueNum);
+    const { error } = await sb
+      .from('registration_members')
+      .update({ queue_number: val })
+      .eq('registration_id', registrationId)
+      .eq('is_primary_on_sheet', true);
+    if (error) throw error;
+  }
+
+  // 批次更新多個報名人的主號（拖曳排序／撞號順延／一鍵重排用）
+  async function batchSetRegistrationQueueNumbers(pairs) {
+    await Promise.all(
+      pairs.map(({ registrationId, queueNum }) => setRegistrationQueueNumber(registrationId, queueNum))
+    );
+  }
+
   async function splitMemberToOwnSheet(memberId) {
     const { error } = await sb
       .from('registration_members')
@@ -292,6 +310,8 @@ window.Store = (() => {
     checkDuplicateRegistration,
     updateRegistration,
     setSheetQueueNumber,
+    setRegistrationQueueNumber,
+    batchSetRegistrationQueueNumbers,
     splitMemberToOwnSheet,
     mergeMemberIntoSheet,
     lookupSavedContacts,
