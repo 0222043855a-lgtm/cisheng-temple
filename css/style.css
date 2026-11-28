@@ -622,37 +622,3 @@ table.data-table th {
   letter-spacing: 2px;
   color: var(--primary);
 }
-
-/* v2: 農曆日期選單群組排版 */
-.lunar-select-row {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr auto;
-  gap: 8px;
-  align-items: center;
-}
-
-@media (max-width: 640px) {
-  .lunar-select-row {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.leap-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 9px 10px;
-  border: 1.5px solid #cfc6b8;
-  border-radius: 10px;
-  background: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.leap-toggle input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
-}
