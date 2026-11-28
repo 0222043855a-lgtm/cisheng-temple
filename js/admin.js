@@ -1,0 +1,1033 @@
+/**
+ * 雲端正式版 — 廟方管理後台 (Supabase Auth + Async PostgreSQL)
+ */
+window.Admin = (() => {
+  let selectedEventId = null;
+  let banshiSubTab = 'sheets';
+  let generalFilter = 'all';
+  let generalSearch = '';
+  let cachedEvents = [];
+  let cachedRegs = [];
+
+  async function render(container) {
+    try {
+      const session = await Store.getAdminSession();
+      if (!session) {
+        renderLogin(container);
+        return;
+      }
+
+      container.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">⏳ 正在同步雲端資料...</p></div>`;
+      const events = await Store.getEvents(true);
+      cachedEvents = events;
+
+      if (!selectedEventId || !events.some(e => e.id === selectedEventId)) {
+        selectedEventId = events[0]?.id || null;
+      }
+      const currentEvent = selectedEventId ? events.find(e => e.id === selectedEventId) : null;
+
+      container.innerHTML = `
+        <div class="section-heading">
+          <span>🏮 廟方管理後台 <span class="muted" style="font-size:13px;">(${Utils.esc(session.user?.email || '')})</span></span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="Admin.openNewEventModal()">＋ 新增活動</button>
+            <button class="btn btn-outline btn-sm" onclick="Admin.render(document.getElementById('main-content'))">🔄 重新整理</button>
+            <button class="btn btn-danger-outline btn-sm" onclick="Admin.logout()">登出</button>
+          </div>
+        </div>
+
+        ${events.length === 0 ? `
+          <div class="card" style="text-align:center; padding:32px;">
+            <h3 style="margin-top:0;">尚未建立任何活動</h3>
+            <p class="muted">雲端資料庫已連線成功！點擊下方按鈕即可建立第一場「辦事」或「一般活動」。</p>
+            <button class="btn btn-primary" onclick="Admin.openNewEventModal()">＋ 建立第一場活動</button>
+          </div>
+        ` : `
+          <div class="card" style="padding:14px 18px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+              <div style="flex:1; min-width:240px;">
+                <label class="field-label" style="display:block; margin-bottom:4px;">切換管理活動：</label>
+                <select onchange="Admin.selectEvent(this.value)">
+                  ${events.map(ev => `
+                    <option value="${ev.id}" ${ev.id === selectedEventId ? 'selected' : ''}>
+                      [${ev.event_type === 'banshi' ? '辦事' : '一般'}] ${Utils.esc(ev.title)}（${ev.status === 'open' ? '開放中' : '已關閉'}）
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+              ${currentEvent ? `
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                  <button class="btn btn-outline btn-sm" onclick="Admin.openEditDeadlineModal('${currentEvent.id}')">⏰ 調整截止時間</button>
+                  <button class="btn btn-outline btn-sm" onclick="Admin.toggleEventStatus('${currentEvent.id}')">
+                    ${currentEvent.status === 'open' ? '🔒 關閉報名' : '🔓 重新開放'}
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <div id="admin-event-panel"><div class="card"><p class="muted">⏳ 載入報名名單中...</p></div></div>
+        `}
+      `;
+
+      if (currentEvent) {
+        cachedRegs = await Store.getRegistrationsByEvent(currentEvent.id);
+        const panel = document.getElementById('admin-event-panel');
+        if (currentEvent.event_type === 'banshi') {
+          renderBanshiPanel(panel, currentEvent, cachedRegs);
+        } else {
+          renderGeneralPanel(panel, currentEvent, cachedRegs);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      container.innerHTML = `<div class="alert alert-danger">載入後台失敗：${Utils.esc(err.message || '')}</div>`;
+    }
+  }
+
+  function renderLogin(container) {
+    container.innerHTML = `
+      <div class="card" style="max-width:440px; margin:32px auto;">
+        <div class="card-title">🔐 廟方管理後台登入</div>
+        <p class="muted" style="margin-top:0;">請使用於 Supabase 建立的管理員 Email 與密碼登入。</p>
+        <div class="form-group">
+          <label class="field-label">管理員 Email</label>
+          <input type="text" id="admin-email" placeholder="例：admin@cisheng.org" />
+        </div>
+        <div class="form-group">
+          <label class="field-label">密碼</label>
+          <input type="password" id="admin-pwd" placeholder="請輸入密碼" onkeydown="if(event.key==='Enter') Admin.doLogin()" />
+        </div>
+        <button class="btn btn-primary btn-block" id="admin-login-btn" onclick="Admin.doLogin()">登入後台</button>
+      </div>
+    `;
+  }
+
+  async function doLogin() {
+    const email = document.getElementById('admin-email').value.trim();
+    const pwd = document.getElementById('admin-pwd').value;
+    if (!email || !pwd) {
+      App.toast('請輸入管理員 Email 與密碼');
+      return;
+    }
+    const btn = document.getElementById('admin-login-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 驗證中...'; }
+    const res = await Store.loginAdmin(email, pwd);
+    if (res.ok) {
+      App.toast('登入成功！歡迎進入慈聖宮管理後台');
+      render(document.getElementById('main-content'));
+    } else {
+      App.toast('登入失敗：' + (res.message || '帳號或密碼錯誤'));
+      if (btn) { btn.disabled = false; btn.textContent = '登入後台'; }
+    }
+  }
+
+  async function logout() {
+    await Store.logoutAdmin();
+    App.toast('已登出後台');
+    render(document.getElementById('main-content'));
+  }
+
+  function selectEvent(id) {
+    selectedEventId = id;
+    banshiSubTab = 'sheets';
+    render(document.getElementById('main-content'));
+  }
+
+  async function toggleEventStatus(id) {
+    const ev = cachedEvents.find(e => e.id === id);
+    if (!ev) return;
+    const next = ev.status === 'open' ? 'closed' : 'open';
+    await Store.updateEvent(id, { status: next });
+    App.toast(next === 'open' ? '已重新開放報名' : '已關閉此活動報名');
+    render(document.getElementById('main-content'));
+  }
+
+  function openEditDeadlineModal(id) {
+    const ev = cachedEvents.find(e => e.id === id);
+    if (!ev) return;
+    const localVal = ev.registration_deadline
+      ? new Date(new Date(ev.registration_deadline).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : '';
+    App.openModal(
+      '⏰ 調整正式報名截止時間',
+      `
+        <p class="muted" style="margin-top:0;">超過此時間後，信徒於原表單送出的報名將自動標記為<strong>「逾期加單候補」</strong>，須由後台審核。</p>
+        <div class="form-group">
+          <label class="field-label">正式報名截止時間</label>
+          <input type="datetime-local" id="edit-deadline-input" value="${Utils.esc(localVal)}" />
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+          <button class="btn btn-outline" onclick="App.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="Admin.saveDeadline('${ev.id}')">儲存截止時間</button>
+        </div>
+      `
+    );
+  }
+
+  async function saveDeadline(id) {
+    const val = document.getElementById('edit-deadline-input').value;
+    await Store.updateEvent(id, { registration_deadline: val || null });
+    App.closeModal();
+    App.toast('已更新正式報名截止時間');
+    render(document.getElementById('main-content'));
+  }
+
+  // ============================================================
+  // 辦事（問事）專屬後台面板
+  // ============================================================
+  function buildApprovedSheets(regs) {
+    const approvedRegs = regs.filter(r => r.approval_status === 'approved');
+    const sheetMap = new Map();
+
+    approvedRegs.forEach(reg => {
+      (reg.members || []).forEach(m => {
+        const gid = m.sheet_group_id || m.id;
+        if (!sheetMap.has(gid)) {
+          sheetMap.set(gid, {
+            sheet_group_id: gid,
+            registration: reg,
+            primaryMember: null,
+            mergedMembers: []
+          });
+        }
+        const entry = sheetMap.get(gid);
+        if (m.is_primary_on_sheet || !entry.primaryMember) {
+          if (entry.primaryMember && m.is_primary_on_sheet) {
+            entry.mergedMembers.push(entry.primaryMember);
+          }
+          entry.primaryMember = m;
+        } else {
+          entry.mergedMembers.push(m);
+        }
+      });
+    });
+
+    const list = Array.from(sheetMap.values());
+    list.sort((a, b) => {
+      const qa = a.primaryMember?.queue_number;
+      const qb = b.primaryMember?.queue_number;
+      const ha = qa !== null && qa !== undefined;
+      const hb = qb !== null && qb !== undefined;
+      if (ha && hb) return qa - qb;
+      if (ha) return -1;
+      if (hb) return 1;
+      return new Date(a.registration.created_at) - new Date(b.registration.created_at);
+    });
+    return list;
+  }
+
+  function renderBanshiPanel(container, event, regs) {
+    const pendingRegs = regs.filter(r => r.approval_status === 'pending_review');
+    const approvedSheets = buildApprovedSheets(regs);
+    const totalApprovedPeople = regs
+      .filter(r => r.approval_status === 'approved')
+      .reduce((s, r) => s + (r.members || []).length, 0);
+
+    container.innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-value">${approvedSheets.length}</div><div class="stat-label">已核准問事單（張）</div></div>
+        <div class="stat-card"><div class="stat-value">${totalApprovedPeople}</div><div class="stat-label">已核准總人數</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:${pendingRegs.length ? 'var(--warn)' : 'var(--success)'};">${pendingRegs.length}</div><div class="stat-label">逾期待審核加單</div></div>
+        <div class="stat-card"><div class="stat-value">${Math.ceil(approvedSheets.length / 2)}</div><div class="stat-label">預估 A4 列印張數</div></div>
+      </div>
+
+      <div class="card" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-gold" onclick="Admin.openOnsiteAddModal('${event.id}')">⚡ 現場快速加單</button>
+          <button class="btn btn-primary" onclick="Admin.previewAllSheets('${event.id}')">📥 預覽／下載問事單 PDF（A4 2張/頁）</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="Admin.autoFillQueueNumbers('${event.id}')">🔢 自動補齊空編號</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.exportBanshiCSV('${event.id}')">📥 匯出名單 CSV</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn ${banshiSubTab === 'sheets' ? 'active' : ''}" onclick="Admin.setBanshiTab('sheets')">
+          📋 問事單排程與拆合（${approvedSheets.length} 張）
+        </button>
+        <button class="tab-btn ${banshiSubTab === 'pending' ? 'active' : ''}" onclick="Admin.setBanshiTab('pending')">
+          ⏳ 逾期待審核加單 ${pendingRegs.length ? `(${pendingRegs.length})` : ''}
+        </button>
+      </div>
+
+      <div id="banshi-tab-body"></div>
+    `;
+
+    const body = document.getElementById('banshi-tab-body');
+    if (banshiSubTab === 'sheets') {
+      renderBanshiSheetsTab(body, event, approvedSheets);
+    } else {
+      renderBanshiPendingTab(body, event, pendingRegs);
+    }
+  }
+
+  function setBanshiTab(tab) {
+    banshiSubTab = tab;
+    const ev = cachedEvents.find(e => e.id === selectedEventId);
+    if (ev) renderBanshiPanel(document.getElementById('admin-event-panel'), ev, cachedRegs);
+  }
+
+  function renderBanshiSheetsTab(container, event, sheets) {
+    if (sheets.length === 0) {
+      container.innerHTML = `<div class="card"><p class="muted">目前尚無已核准的問事單。</p></div>`;
+      return;
+    }
+
+    container.innerHTML = sheets.map((sh, idx) => {
+      const p = sh.primaryMember;
+      const md = p.member_data || {};
+      const banshi = p.selected_items || {};
+      const topics = Utils.formatTopicsShort(banshi);
+      const talismans = Utils.formatTalismanLines(banshi.talisman || {});
+      const metrics = PrintEngine.estimateSummaryMetrics(sh);
+
+      const srcBadge =
+        sh.registration.submission_type === 'onsite'
+          ? '<span class="badge badge-general">⚡ 現場加單</span>'
+          : sh.registration.submission_type === 'late'
+            ? '<span class="badge badge-late">逾期核准</span>'
+            : '<span class="badge badge-open">正式報名</span>';
+
+      const prevSameRegSheet = sheets
+        .slice(0, idx)
+        .reverse()
+        .find(other => other.registration.id === sh.registration.id);
+
+      return `
+        <div class="sheet-admin-card">
+          <div class="sheet-admin-top">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <label style="font-weight:700; font-size:14px;">編號：</label>
+              <input type="number" class="queue-input" placeholder="手動"
+                value="${p.queue_number ?? ''}"
+                onchange="Admin.updateQueueNumber('${sh.sheet_group_id}', this.value)" />
+              <strong style="font-size:18px;">${Utils.esc(p.member_name)}</strong>
+              ${srcBadge}
+              <span class="badge badge-gray">列印字級：${metrics.sizeLabel}</span>
+              <span class="muted">（代表人：${Utils.esc(sh.registration.rep_name)} ${Utils.esc(sh.registration.rep_phone)}）</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${prevSameRegSheet && sh.mergedMembers.length === 0 ? `
+                <button class="btn btn-outline btn-sm" onclick="Admin.mergeToSheet('${p.id}', '${prevSameRegSheet.sheet_group_id}')">
+                  🔗 合併至「${Utils.esc(prevSameRegSheet.primaryMember.member_name)}」單內
+                </button>
+              ` : ''}
+              <button class="btn btn-primary btn-sm" onclick="Admin.previewSingleSheet('${event.id}', '${sh.sheet_group_id}')">
+                📥 單張預覽／下載 PDF
+              </button>
+            </div>
+          </div>
+
+          ${metrics.isOvercrowded ? `
+            <div class="alert alert-warn" style="padding:10px 12px; margin-bottom:10px; font-size:14px;">
+              ⚠️ <strong>本單合併內容偏多</strong>：為維持 A5 大小不跑版，列印時已自動縮字；建議點擊下方「✂️ 拆成獨立問事單」。
+            </div>
+          ` : ''}
+
+          <div style="font-size:15px; display:flex; flex-direction:column; gap:4px;">
+            <div><strong>農曆生辰／生肖：</strong>${Utils.esc(md.lunar_birth || '')}${Utils.esc(md.shichen || '')}（${Utils.esc(md.zodiac || '')}） ｜ <strong>地址：</strong>${Utils.esc(md.address || '')}</div>
+            <div>
+              <strong>請示事項：</strong>${topics.length ? Utils.esc(topics.join('、')) : '<span class="muted">（僅換符令 → 自動勾選其他）</span>'}
+              ${talismans.length ? ` ｜ <strong>換線／換符：</strong>${Utils.esc(talismans.join('、'))}` : ''}
+            </div>
+            ${Utils.getBanshiSummaryLines(banshi).length ? `<div><strong>問事概要：</strong>${Utils.esc(Utils.getBanshiSummaryLines(banshi).join(' ／ '))}</div>` : ''}
+          </div>
+
+          ${sh.mergedMembers.length > 0 ? `
+            <div style="margin-top:10px;">
+              <div class="muted" style="font-weight:700;">📎 合併印於此張問事單「問事概要」內的同行親友：</div>
+              ${sh.mergedMembers.map(m => `
+                <div class="merged-pill">
+                  <span>${Utils.esc(Utils.formatMergedMemberLine(m))}</span>
+                  <button class="btn btn-outline btn-sm" onclick="Admin.splitSheet('${m.id}')">✂️ 拆成獨立問事單</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderBanshiPendingTab(container, event, pendingRegs) {
+    if (pendingRegs.length === 0) {
+      container.innerHTML = `<div class="card"><p class="muted">目前沒有待審核的逾期加單申請。</p></div>`;
+      return;
+    }
+    container.innerHTML = pendingRegs.map(reg => `
+      <div class="card" style="border-left:5px solid var(--warn);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <span class="badge badge-late">⏳ 逾期報名</span>
+            <strong style="font-size:18px; margin-left:6px;">${Utils.esc(reg.rep_name)}（${Utils.esc(reg.rep_phone)}）</strong>
+            <span class="muted">編號：${Utils.esc(reg.reg_code)} ｜ 送出時間：${Utils.esc(Utils.formatDateTime(reg.created_at))}</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-success btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'approved')">✅ 核准加單</button>
+            <button class="btn btn-danger-outline btn-sm" onclick="Admin.reviewLateReg('${reg.id}', 'rejected')">❌ 婉拒</button>
+          </div>
+        </div>
+        ${reg.note ? `<div class="alert alert-warn" style="padding:8px 12px; margin-bottom:10px;">信徒備註：${Utils.esc(reg.note)}</div>` : ''}
+        ${(reg.members || []).map(m => `
+          <div class="merged-pill">
+            <div>
+              <strong>${Utils.esc(m.member_name)}</strong>（${Utils.esc(m.member_data?.lunar_birth || '')}${Utils.esc(m.member_data?.shichen || '')} ${Utils.esc(m.member_data?.zodiac || '')}）<br>
+              <span class="muted">請示：${Utils.esc(Utils.formatTopicsShort(m.selected_items).join('、') || '無')} ｜ 換符：${Utils.esc(Utils.formatTalismanLines(m.selected_items?.talisman).join('、') || '無')} ｜ 概要：${Utils.esc(Utils.getBanshiSummaryLines(m.selected_items).join(' ／ ') || '無')}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  }
+
+  async function updateQueueNumber(sheetGroupId, val) {
+    await Store.setSheetQueueNumber(sheetGroupId, val);
+    App.toast('已更新問事單編號');
+    render(document.getElementById('main-content'));
+  }
+
+  async function autoFillQueueNumbers(eventId) {
+    const sheets = buildApprovedSheets(cachedRegs);
+    let maxNum = 0;
+    sheets.forEach(s => {
+      const q = s.primaryMember?.queue_number;
+      if (typeof q === 'number' && q > maxNum) maxNum = q;
+    });
+    for (const s of sheets) {
+      if (s.primaryMember.queue_number === null || s.primaryMember.queue_number === undefined) {
+        maxNum += 1;
+        await Store.setSheetQueueNumber(s.sheet_group_id, maxNum);
+      }
+    }
+    App.toast('已自動補齊所有未編號之問事單');
+    render(document.getElementById('main-content'));
+  }
+
+  async function splitSheet(memberId) {
+    await Store.splitMemberToOwnSheet(memberId);
+    App.toast('已將該位親友拆為獨立一張問事單');
+    render(document.getElementById('main-content'));
+  }
+
+  async function mergeToSheet(memberId, targetSheetGroupId) {
+    await Store.mergeMemberIntoSheet(memberId, targetSheetGroupId);
+    App.toast('已合併寫入前一張問事單的問事概要');
+    render(document.getElementById('main-content'));
+  }
+
+  async function reviewLateReg(regId, decision) {
+    await Store.updateRegistration(regId, { approval_status: decision });
+    App.toast(decision === 'approved' ? '✅ 已核准加單！' : '已婉拒該筆逾期加單');
+    render(document.getElementById('main-content'));
+  }
+
+  function previewAllSheets(eventId) {
+    const event = cachedEvents.find(e => e.id === eventId);
+    const sheets = buildApprovedSheets(cachedRegs);
+    PrintEngine.previewSheetsModal(event, sheets, `整批 PDF 預覽 — ${event.title}`);
+  }
+
+  function previewSingleSheet(eventId, sheetGroupId) {
+    const event = cachedEvents.find(e => e.id === eventId);
+    const sheets = buildApprovedSheets(cachedRegs).filter(s => s.sheet_group_id === sheetGroupId);
+    PrintEngine.previewSheetsModal(event, sheets, '單張問事單補印預覽');
+  }
+
+  function exportBanshiCSV(eventId) {
+    const event = cachedEvents.find(e => e.id === eventId);
+    const regs = cachedRegs.filter(r => r.approval_status === 'approved');
+    const headers = ['編號', '報名來源', '代表人', '代表人手機', '問事人姓名', '農曆出生日期', '時辰', '生肖', '地址', '請示事項', '換線／換符', '問事概要', '是否獨立單'];
+    const rows = [];
+    regs.forEach(reg => {
+      (reg.members || []).forEach(m => {
+        const md = m.member_data || {};
+        rows.push([
+          m.queue_number ?? '',
+          reg.submission_type === 'onsite' ? '現場加單' : reg.submission_type === 'late' ? '逾期核准' : '正式報名',
+          reg.rep_name,
+          reg.rep_phone,
+          m.member_name,
+          md.lunar_birth || '',
+          md.shichen || '',
+          md.zodiac || '',
+          md.address || '',
+          Utils.formatTopicsShort(m.selected_items).join('、'),
+          Utils.formatTalismanLines(m.selected_items?.talisman).join('、'),
+          Utils.getBanshiSummaryLines(m.selected_items).join(' / '),
+          m.is_primary_on_sheet ? '獨立單' : '合併於主單'
+        ]);
+      });
+    });
+    Utils.downloadCSV(`${event.title}_問事名單.csv`, headers, rows);
+    App.toast('已匯出問事名單 CSV');
+  }
+
+  // ---- 現場快速加單 Modal ----
+  function openOnsiteAddModal(eventId) {
+    const years = Utils.getRocYearOptions();
+    const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+    const days = Array.from({ length: 30 }, (_, i) => String(i + 1).padStart(2, '0'));
+
+    App.openModal(
+      '⚡ 現場快速加單（存檔即核准並可單張下載 PDF）',
+      `
+        <div class="sub-box" style="margin-top:0; margin-bottom:14px;">
+          <label class="field-label">🔍 快速帶入舊信徒資料（輸入手機，後台免密碼）</label>
+          <div style="display:flex; gap:8px; margin-top:6px;">
+            <input type="tel" id="os-search-phone" placeholder="輸入手機號碼搜尋雲端舊資料" />
+            <button type="button" class="btn btn-gold btn-sm" onclick="Admin.onsiteLookupPhone()">搜尋帶入</button>
+          </div>
+          <div id="os-lookup-list" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="field-label">問事人姓名<span class="req">*</span></label>
+            <input type="text" id="os-name" placeholder="請輸入姓名" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">聯絡手機</label>
+            <input type="tel" id="os-phone" placeholder="例：0912345678" />
+          </div>
+
+          <div class="form-group full">
+            <label class="field-label">出生日期（農曆）<span class="req">*</span></label>
+            <div class="lunar-select-row">
+              <select id="os-roc-year" onchange="Admin.onOnsiteYearChange(this.value)">
+                <option value="">請選民國年</option>
+                ${years.map(y => `<option value="${y.value}">${y.label}</option>`).join('')}
+              </select>
+              <select id="os-month">
+                <option value="">請選農曆月</option>
+                ${months.map(mm => `<option value="${mm}">${parseInt(mm, 10)} 月</option>`).join('')}
+              </select>
+              <select id="os-day">
+                <option value="">請選農曆日</option>
+                ${days.map(dd => `<option value="${dd}">${parseInt(dd, 10)} 日</option>`).join('')}
+              </select>
+              <label class="leap-toggle">
+                <input type="checkbox" id="os-leap" /> 閏月
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label">出生時辰</label>
+            <select id="os-shichen">
+              ${Utils.SHICHEN_OPTIONS.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="field-label">生肖<span class="req">*</span></label>
+            <select id="os-zodiac">
+              <option value="">請選擇生肖</option>
+              ${Utils.ZODIAC_OPTIONS.map(z => `<option value="${z}">${z}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="field-label">手動指定編號（選填）</label>
+            <input type="number" id="os-queue" placeholder="留空可稍後再填" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">地址<span class="req">*</span></label>
+            <input type="text" id="os-addr" placeholder="請輸入地址" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label">請示事項（最多選 2 項）</label>
+          <div class="chip-group" id="os-topics">
+            ${['事業', '運途', '感情', '身體', '收驚制煞', '其他'].map(t => `
+              <label class="chip-label">
+                <input type="checkbox" value="${t}" onchange="Admin.enforceOnsiteTopicLimit(this)" /> ${t}
+              </label>
+            `).join('')}
+          </div>
+          <div id="os-emo-wrap" class="sub-box" style="display:none;">
+            <label class="field-label">感情狀態：</label>
+            <label style="margin-right:10px;"><input type="radio" name="os-emo" value="未婚" /> 未婚</label>
+            <label style="margin-right:10px;"><input type="radio" name="os-emo" value="已婚" /> 已婚</label>
+            <label><input type="radio" name="os-emo" value="離婚" /> 離婚</label>
+          </div>
+        </div>
+
+        <div class="talisman-box" style="margin-bottom:12px;">
+          <div class="talisman-box-title">✨ 換符令／換線專區（不計入兩事上限）</div>
+          <div class="chip-group">
+            <label class="chip-label"><input type="checkbox" id="os-pingan" /> 平安符</label>
+            <label class="chip-label"><input type="checkbox" id="os-chefu" onchange="document.getElementById('os-chefu-wrap').style.display=this.checked?'block':'none'" /> 車符</label>
+            <label class="chip-label"><input type="checkbox" id="os-jingfu" /> 淨符</label>
+            <label class="chip-label"><input type="checkbox" id="os-hx" onchange="document.getElementById('os-hx-wrap').style.display=this.checked?'block':'none'" /> 換線</label>
+          </div>
+          <div id="os-chefu-wrap" style="display:none; margin-top:8px;">
+            <input type="text" id="os-chefu-plate" placeholder="🚗 車牌號碼（選填，例：ABC-1234）" />
+          </div>
+          <div id="os-hx-wrap" style="display:none; margin-top:8px;">
+            <label style="margin-right:12px;"><input type="radio" name="os-hx-type" value="單圈" checked /> 單圈</label>
+            <label><input type="radio" name="os-hx-type" value="三圈" /> 三圈</label>
+          </div>
+          <input type="text" id="os-other-fu" style="margin-top:8px;" placeholder="其他符令（選填）" />
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="field-label">問事第一項說明</label>
+            <textarea id="os-summary1" rows="2" placeholder="簡述第一件事"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="field-label">問事第二項說明（選填）</label>
+            <textarea id="os-summary2" rows="2" placeholder="簡述第二件事"></textarea>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+          <button class="btn btn-outline" onclick="App.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="Admin.submitOnsiteAdd('${eventId}')">儲存並立即預覽補印 📥</button>
+        </div>
+      `,
+      { maxWidth: '720px' }
+    );
+  }
+
+  function onOnsiteYearChange(rocYear) {
+    const z = Utils.getZodiacByRocYear(rocYear);
+    if (z) document.getElementById('os-zodiac').value = z;
+  }
+
+  async function onsiteLookupPhone() {
+    const phone = document.getElementById('os-search-phone').value.trim();
+    const box = document.getElementById('os-lookup-list');
+    box.innerHTML = `<span class="muted">⏳ 搜尋中...</span>`;
+    try {
+      const res = await Store.lookupSavedContacts(phone, '', true);
+      if (!res.ok || !res.members.length) {
+        box.innerHTML = `<span class="muted">查無此手機的歷史資料，請直接於下方填寫。</span>`;
+        document.getElementById('os-phone').value = phone;
+        return;
+      }
+      window._osFound = res.members;
+      window._osPhone = phone;
+      box.innerHTML = res.members.map((m, i) => `
+        <button type="button" class="btn btn-outline btn-sm" style="margin:2px;" onclick="Admin.fillOnsiteFromSaved(${i})">
+          帶入：${Utils.esc(m.member_name)}（${Utils.esc(m.zodiac || '')}）
+        </button>
+      `).join('');
+    } catch (err) {
+      box.innerHTML = `<span class="muted">查詢失敗：${Utils.esc(err.message || '')}</span>`;
+    }
+  }
+
+  function fillOnsiteFromSaved(idx) {
+    const m = window._osFound[idx];
+    if (!m) return;
+    const lp = Utils.parseLunarString(m.lunar_birth || '');
+    document.getElementById('os-name').value = m.member_name || '';
+    document.getElementById('os-phone').value = window._osPhone || '';
+    document.getElementById('os-roc-year').value = lp.rocYear || '';
+    document.getElementById('os-month').value = lp.month || '';
+    document.getElementById('os-day').value = lp.day || '';
+    document.getElementById('os-leap').checked = Boolean(lp.isLeap);
+    document.getElementById('os-shichen').value = m.shichen || '';
+    document.getElementById('os-zodiac').value = m.zodiac || Utils.getZodiacByRocYear(lp.rocYear) || '';
+    document.getElementById('os-addr').value = m.address || '';
+    App.toast(`已帶入 ${m.member_name} 的基本資料`);
+  }
+
+  function enforceOnsiteTopicLimit(chk) {
+    const all = Array.from(document.querySelectorAll('#os-topics input[type="checkbox"]'));
+    const checked = all.filter(c => c.checked);
+    if (checked.length > 2) {
+      chk.checked = false;
+      App.toast('每張問事單限問兩事');
+      return;
+    }
+    const emoChecked = checked.some(c => c.value === '感情');
+    document.getElementById('os-emo-wrap').style.display = emoChecked ? 'block' : 'none';
+  }
+
+  async function submitOnsiteAdd(eventId) {
+    const name = document.getElementById('os-name').value.trim();
+    const phone = document.getElementById('os-phone').value.trim();
+    const rocYear = document.getElementById('os-roc-year').value;
+    const month = document.getElementById('os-month').value;
+    const day = document.getElementById('os-day').value;
+    const isLeap = document.getElementById('os-leap').checked;
+    const shichen = document.getElementById('os-shichen').value;
+    const zodiac = document.getElementById('os-zodiac').value;
+    const addr = document.getElementById('os-addr').value.trim();
+    const qVal = document.getElementById('os-queue').value.trim();
+
+    if (!name || !rocYear || !month || !day || !zodiac || !addr) {
+      App.toast('請完整填寫姓名、農曆年月日、生肖與地址');
+      return;
+    }
+    const lunar = Utils.buildLunarString({ rocYear, month, day, isLeap });
+    const topics = Array.from(document.querySelectorAll('#os-topics input:checked')).map(c => c.value);
+    const emoRadio = document.querySelector('input[name="os-emo"]:checked');
+    const hxRadio = document.querySelector('input[name="os-hx-type"]:checked');
+
+    const talisman = {
+      pingan: document.getElementById('os-pingan').checked,
+      chefu: document.getElementById('os-chefu').checked,
+      chefuPlate: document.getElementById('os-chefu-plate').value.trim(),
+      jingfu: document.getElementById('os-jingfu').checked,
+      huanxian: document.getElementById('os-hx').checked,
+      huanxianType: hxRadio ? hxRadio.value : '單圈',
+      other: document.getElementById('os-other-fu').value.trim()
+    };
+
+    const eventObj = cachedEvents.find(e => e.id === eventId);
+    const created = await Store.createRegistration(
+      {
+        event_id: eventId,
+        submission_type: 'onsite',
+        approval_status: 'approved',
+        rep_name: name,
+        rep_phone: phone || '現場登記',
+        total_amount: 0,
+        payment_method: 'free',
+        transfer_last5: '',
+        payment_status: 'na',
+        note: '後台現場快速加單'
+      },
+      [
+        {
+          member_name: name,
+          member_data: { lunar_birth: lunar, shichen, zodiac, address: addr },
+          selected_items: {
+            topics,
+            emotionStatus: emoRadio ? emoRadio.value : '',
+            talisman,
+            summary1: document.getElementById('os-summary1').value.trim(),
+            summary2: document.getElementById('os-summary2').value.trim()
+          },
+          subtotal: 0
+        }
+      ],
+      eventObj
+    );
+
+    const gid = created.members[0].sheet_group_id;
+    if (qVal !== '') {
+      await Store.setSheetQueueNumber(gid, qVal);
+    }
+
+    App.closeModal();
+    App.toast(`已完成現場加單（${name}）！`);
+    await render(document.getElementById('main-content'));
+    previewSingleSheet(eventId, gid);
+  }
+
+  // ============================================================
+  // 一般收費活動後台面板
+  // ============================================================
+  function renderGeneralPanel(container, event, regs) {
+    const paidSum = regs.filter(r => r.payment_status === 'paid').reduce((s, r) => s + (r.total_amount || 0), 0);
+    const pendingSum = regs.filter(r => r.payment_status === 'pending').reduce((s, r) => s + (r.total_amount || 0), 0);
+    const totalPeople = regs.filter(r => r.payment_status !== 'cancelled').reduce((s, r) => s + (r.members || []).length, 0);
+
+    const itemStats = new Map();
+    regs.filter(r => r.payment_status !== 'cancelled').forEach(r => {
+      (r.members || []).forEach(m => {
+        (Array.isArray(m.selected_items) ? m.selected_items : []).forEach(it => {
+          itemStats.set(it.name, (itemStats.get(it.name) || 0) + (it.qty || 1));
+        });
+      });
+    });
+
+    const filtered = regs.filter(r => {
+      if (generalFilter === 'pending' && r.payment_status !== 'pending') return false;
+      if (generalFilter === 'paid' && r.payment_status !== 'paid') return false;
+      if (generalSearch.trim()) {
+        const kw = generalSearch.trim().toLowerCase();
+        const hay = `${r.reg_code} ${r.rep_name} ${r.rep_phone} ${r.transfer_last5} ${(r.members || []).map(m => m.member_name).join(' ')}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    container.innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-value">${totalPeople}</div><div class="stat-label">總報名人數</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--success);">$${paidSum.toLocaleString()}</div><div class="stat-label">已收款總額</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--warn);">$${pendingSum.toLocaleString()}</div><div class="stat-label">待對帳金額</div></div>
+        <div class="stat-card"><div class="stat-value">${regs.length}</div><div class="stat-label">報名主單數</div></div>
+      </div>
+
+      ${itemStats.size > 0 ? `
+        <div class="card" style="padding:14px 18px;">
+          <strong>📊 各項目統計：</strong>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:8px;">
+            ${Array.from(itemStats.entries()).map(([k, v]) => `<span class="badge badge-general">${Utils.esc(k)}：${v}</span>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" style="width:240px;" placeholder="搜尋姓名／手機／編號／後五碼" value="${Utils.esc(generalSearch)}"
+              oninput="Admin.setGeneralSearch(this.value)" />
+            <select style="width:140px;" onchange="Admin.setGeneralFilter(this.value)">
+              <option value="all" ${generalFilter === 'all' ? 'selected' : ''}>全部狀態</option>
+              <option value="pending" ${generalFilter === 'pending' ? 'selected' : ''}>待對帳</option>
+              <option value="paid" ${generalFilter === 'paid' ? 'selected' : ''}>已收款</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="Admin.exportGeneralCSV('${event.id}')">📥 匯出明細 CSV（每人一列）</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>編號／代表人</th>
+                <th>同行名單</th>
+                <th>繳費／後五碼</th>
+                <th>總金額</th>
+                <th>狀態與對帳</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length === 0 ? `<tr><td colspan="5" class="muted">查無符合條件的報名資料</td></tr>` : ''}
+              ${filtered.map(r => `
+                <tr>
+                  <td>
+                    <strong>${Utils.esc(r.reg_code)}</strong><br>
+                    ${Utils.esc(r.rep_name)}（${Utils.esc(r.rep_phone)}）
+                  </td>
+                  <td>
+                    ${(r.members || []).map(m => `${Utils.esc(m.member_name)}${m.member_data?.diet ? `(${m.member_data.diet})` : ''}`).join('、')}
+                  </td>
+                  <td>
+                    ${r.payment_method === 'cash' ? '現場繳費' : `銀行匯款<br><span class="muted">後五碼：<strong>${Utils.esc(r.transfer_last5 || '未填')}</strong></span>`}
+                  </td>
+                  <td><strong>NT$ ${Number(r.total_amount || 0).toLocaleString()}</strong></td>
+                  <td>
+                    ${r.payment_status === 'paid'
+                      ? `<span class="badge badge-open">✅ 已收款</span><br><button class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'pending')">改回待對帳</button>`
+                      : `<span class="badge badge-late">⏳ 待對帳</span><br><button class="btn btn-success btn-sm" style="margin-top:6px;" onclick="Admin.togglePaid('${r.id}', 'paid')">✅ 確認收款</button>`
+                    }
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function setGeneralSearch(v) {
+    generalSearch = v;
+    const ev = cachedEvents.find(e => e.id === selectedEventId);
+    if (ev) renderGeneralPanel(document.getElementById('admin-event-panel'), ev, cachedRegs);
+  }
+
+  function setGeneralFilter(v) {
+    generalFilter = v;
+    const ev = cachedEvents.find(e => e.id === selectedEventId);
+    if (ev) renderGeneralPanel(document.getElementById('admin-event-panel'), ev, cachedRegs);
+  }
+
+  async function togglePaid(regId, nextStatus) {
+    await Store.updateRegistration(regId, { payment_status: nextStatus });
+    App.toast(nextStatus === 'paid' ? '已標記為「確認收款」' : '已改回「待對帳」');
+    render(document.getElementById('main-content'));
+  }
+
+  function exportGeneralCSV(eventId) {
+    const event = cachedEvents.find(e => e.id === eventId);
+    const headers = ['報名編號', '代表人', '代表人手機', '繳費方式', '後五碼', '對帳狀態', '參加者姓名', '葷素', '上車點', '身分證字號', '西元生日', '地址', '所選項目', '個人小計'];
+    const rows = [];
+    cachedRegs.forEach(r => {
+      (r.members || []).forEach(m => {
+        const md = m.member_data || {};
+        const itemsText = (Array.isArray(m.selected_items) ? m.selected_items : []).map(it => `${it.name}x${it.qty}`).join(' / ');
+        rows.push([
+          r.reg_code, r.rep_name, r.rep_phone,
+          r.payment_method === 'cash' ? '現場繳費' : '銀行匯款',
+          r.transfer_last5 || '',
+          r.payment_status === 'paid' ? '已收款' : '待對帳',
+          m.member_name, md.diet || '', md.pickup_point || '',
+          md.id_number || '', md.solar_birth || '', md.address || '',
+          itemsText, m.subtotal || 0
+        ]);
+      });
+    });
+    Utils.downloadCSV(`${event.title}_報名明細.csv`, headers, rows);
+    App.toast('已匯出報名明細 CSV');
+  }
+
+  // ---- 新增活動 Modal ----
+  function openNewEventModal() {
+    const today = new Date().toISOString().slice(0, 10);
+    const defaultDeadline = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
+
+    App.openModal(
+      '＋ 新增宮廟活動',
+      `
+        <div class="form-group">
+          <label class="field-label">活動類型<span class="req">*</span></label>
+          <div class="chip-group">
+            <label class="chip-label checked">
+              <input type="radio" name="ne-type" value="banshi" checked onchange="Admin.toggleNewEventType('banshi')" /> 🙏 辦事（問事專屬模式）
+            </label>
+            <label class="chip-label">
+              <input type="radio" name="ne-type" value="general" onchange="Admin.toggleNewEventType('general')" /> 🏮 一般收費活動（進香／法會／點燈）
+            </label>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group full">
+            <label class="field-label">活動名稱<span class="req">*</span></label>
+            <input type="text" id="ne-title" placeholder="例：115年12月05日 新莊慈聖宮 辦事" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">活動／問事日期<span class="req">*</span></label>
+            <input type="date" id="ne-date" value="${today}" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">正式報名截止時間（超過則變逾期候補）</label>
+            <input type="datetime-local" id="ne-deadline" value="${defaultDeadline}" />
+          </div>
+          <div class="form-group full">
+            <label class="field-label">活動說明</label>
+            <textarea id="ne-desc" rows="2" placeholder="輸入注意事項、集合時間等"></textarea>
+          </div>
+        </div>
+
+        <div id="ne-general-fields" style="display:none;">
+          <div class="sub-box" style="margin-bottom:12px;">
+            <label class="field-label">啟用收集欄位（勾選）</label>
+            <div class="chip-group" style="margin-top:6px;">
+              <label class="chip-label"><input type="checkbox" id="ne-f-lunar" /> 農曆生辰</label>
+              <label class="chip-label"><input type="checkbox" id="ne-f-zodiac" /> 生肖</label>
+              <label class="chip-label"><input type="checkbox" id="ne-f-addr" checked /> 地址</label>
+              <label class="chip-label"><input type="checkbox" id="ne-f-diet" checked /> 葷素</label>
+              <label class="chip-label"><input type="checkbox" id="ne-f-id" /> 身分證(保險)</label>
+              <label class="chip-label"><input type="checkbox" id="ne-f-solar" /> 西元生日(保險)</label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label">匯款帳號資訊</label>
+            <input type="text" id="ne-bank" placeholder="例：台灣銀行 (004) 帳號 1234-5678-9012 戶名：新莊慈聖宮" />
+          </div>
+
+          <div class="form-group">
+            <label class="field-label">收費項目（每行一項，格式：項目名稱,金額）</label>
+            <textarea id="ne-items" rows="3" placeholder="消災祈福燈,500&#10;贊普桌,1500&#10;隨喜功德,0"></textarea>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px;">
+          <button class="btn btn-outline" onclick="App.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="Admin.submitNewEvent()">建立並上架活動 ✓</button>
+        </div>
+      `,
+      { maxWidth: '680px' }
+    );
+  }
+
+  function toggleNewEventType(type) {
+    document.getElementById('ne-general-fields').style.display = type === 'general' ? 'block' : 'none';
+  }
+
+  async function submitNewEvent() {
+    const type = document.querySelector('input[name="ne-type"]:checked').value;
+    const title = document.getElementById('ne-title').value.trim();
+    const date = document.getElementById('ne-date').value;
+    const deadline = document.getElementById('ne-deadline').value;
+    const desc = document.getElementById('ne-desc').value.trim();
+
+    if (!title || !date) {
+      App.toast('請填寫活動名稱與活動日期');
+      return;
+    }
+
+    let enabled_fields = { lunar_birth: true, shichen: true, zodiac: true, address: true };
+    let items = [];
+    let bank_info = '';
+
+    if (type === 'general') {
+      enabled_fields = {
+        lunar_birth: document.getElementById('ne-f-lunar').checked,
+        zodiac: document.getElementById('ne-f-zodiac').checked,
+        address: document.getElementById('ne-f-addr').checked,
+        diet: document.getElementById('ne-f-diet').checked,
+        id_number: document.getElementById('ne-f-id').checked,
+        solar_birth: document.getElementById('ne-f-solar').checked,
+        pickup_point: false
+      };
+      bank_info = document.getElementById('ne-bank').value.trim();
+      const rawItems = document.getElementById('ne-items').value.trim().split('\n').filter(Boolean);
+      items = rawItems.map(line => {
+        const [name, priceStr] = line.split(/[,，]/);
+        return {
+          id: Utils.uid(),
+          name: (name || '報名項目').trim(),
+          price: Number(priceStr) || 0,
+          allow_multiple: true
+        };
+      });
+    }
+
+    try {
+      const created = await Store.createEvent({
+        event_type: type,
+        title,
+        description: desc || (type === 'banshi' ? '每張問事單限問兩事（換符令不在此限）。本活動為隨喜功德。' : ''),
+        event_date: date,
+        registration_deadline: deadline || null,
+        status: 'open',
+        max_participants: null,
+        enabled_fields,
+        bank_info,
+        items
+      });
+
+      selectedEventId = created.id;
+      App.closeModal();
+      App.toast('已成功建立新活動並同步至雲端！');
+      render(document.getElementById('main-content'));
+    } catch (err) {
+      App.toast('建立失敗：' + (err.message || ''));
+    }
+  }
+
+  return {
+    render,
+    doLogin,
+    logout,
+    selectEvent,
+    toggleEventStatus,
+    openEditDeadlineModal,
+    saveDeadline,
+    setBanshiTab,
+    updateQueueNumber,
+    autoFillQueueNumbers,
+    splitSheet,
+    mergeToSheet,
+    reviewLateReg,
+    previewAllSheets,
+    previewSingleSheet,
+    exportBanshiCSV,
+    openOnsiteAddModal,
+    onOnsiteYearChange,
+    onsiteLookupPhone,
+    fillOnsiteFromSaved,
+    enforceOnsiteTopicLimit,
+    submitOnsiteAdd,
+    setGeneralSearch,
+    setGeneralFilter,
+    togglePaid,
+    exportGeneralCSV,
+    openNewEventModal,
+    toggleNewEventType,
+    submitNewEvent
+  };
+})();

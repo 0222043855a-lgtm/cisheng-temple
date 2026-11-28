@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>新莊慈聖宮 — 線上活動與辦事報名</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand" onclick="App.navigate('home')" role="button" tabindex="0">
+          <span class="brand-seal">慈聖</span>
+          <div class="brand-text">
+            <h1>新莊慈聖宮</h1>
+            <p>線上活動與辦事報名系統</p>
+          </div>
+        </div>
+        <nav class="main-nav">
+          <button class="nav-btn" data-route="home" onclick="App.navigate('home')">活動列表</button>
+          <button class="nav-btn" data-route="lookup" onclick="App.navigate('lookup')">查詢／補件</button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="container">
+      <div class="card" style="text-align:center; padding:32px;">
+        <p class="muted">⏳ 正在載入活動資料...</p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>新莊慈聖宮 線上活動與辦事報名系統</p>
+    </footer>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- 純前台模組（不載入任何後台程式碼） -->
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/frontend.js"></script>
+  <script src="js/app-frontend.js"></script>
+</body>
+</html>

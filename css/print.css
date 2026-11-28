@@ -1,0 +1,173 @@
+/* ============================================================
+   新莊慈聖宮 問事單 (v2.3) — 嚴格 794×1123px (A4) 像素級精準排版
+   搭配 html2canvas + jsPDF 直接輸出標準 A4 PDF，徹底繞過 Chrome 列印截斷 Bug
+   ============================================================ */
+
+.banshi-print-page {
+  width: 794px;
+  height: 1123px;
+  padding: 28px 36px;
+  margin: 0 auto 16px;
+  background: #ffffff;
+  box-sizing: border-box;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  display: block;
+}
+
+.banshi-cut-line {
+  height: 36px;
+  line-height: 36px;
+  text-align: center;
+  position: relative;
+  font-size: 13px;
+  color: #666;
+  box-sizing: border-box;
+}
+
+.banshi-cut-line::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed #888;
+}
+
+.banshi-cut-line span {
+  position: relative;
+  background: #ffffff;
+  padding: 0 12px;
+}
+
+/* 單張問事單嚴格鎖定 722px × 510px（標準 A5 橫式比例，兩張+裁切線 = 1056px + 上下留白 56px = 1112px <= 1123px） */
+.banshi-sheet {
+  width: 722px;
+  height: 510px;
+  display: block;
+  font-family: "DFKai-SB", "BiauKai", "TW-Kai", "KaiTi", "Noto Serif TC", serif;
+  color: #000000;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.banshi-sheet-header {
+  height: 44px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 8px 0;
+  box-sizing: border-box;
+}
+
+.banshi-sheet-title {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  padding-left: 10px;
+  line-height: 1.15;
+}
+
+.banshi-sheet-limit {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.banshi-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 18px;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+.banshi-table td {
+  border: 1.5px solid #000000;
+  padding: 5px 10px;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.banshi-table tr.row-std td {
+  height: 36px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.banshi-table tr.row-topics td {
+  height: 68px;
+}
+
+.banshi-table tr.row-summary td {
+  height: 280px;
+  vertical-align: top;
+  padding: 8px 10px;
+}
+
+.banshi-cell-label-col {
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 2px;
+  line-height: 1.5;
+  vertical-align: middle !important;
+}
+
+.banshi-topics-line {
+  margin-bottom: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.banshi-topics-line:last-child {
+  margin-bottom: 0;
+}
+
+/* 鎖定問事概要內框高度 262px，確保合併親友絕不撐破 A5 */
+.summary-clip-box {
+  height: 262px;
+  max-height: 262px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.banshi-summary-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.summary-size-normal {
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.summary-size-compact {
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+
+.summary-size-dense {
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.banshi-summary-line {
+  margin-bottom: 5px;
+}
+
+.banshi-merged-block {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dotted #555;
+}
+
+.print-preview-stage {
+  background: #d8d1c5;
+  padding: 16px;
+  border-radius: 10px;
+  max-height: 60vh;
+  overflow: auto;
+}

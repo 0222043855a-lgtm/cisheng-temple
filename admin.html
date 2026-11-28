@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>新莊慈聖宮 — 廟方管理後台</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/print.css" />
+</head>
+<body>
+  <div id="app-shell" class="no-print">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand" onclick="Admin.render(document.getElementById('main-content'))" role="button" tabindex="0">
+          <span class="brand-seal">慈聖</span>
+          <div class="brand-text">
+            <h1>新莊慈聖宮 <span style="font-size:12px; background:rgba(244,210,122,0.28); color:#fde8a8; padding:2px 8px; border-radius:99px; vertical-align:middle;">廟方後台</span></h1>
+            <p>活動管理・對帳・問事單排程與 PDF 列印中心</p>
+          </div>
+        </div>
+        <nav class="main-nav">
+          <a class="nav-btn" href="index.html" target="_blank">🔗 開啟前台報名頁</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="container">
+      <div class="card" style="text-align:center; padding:32px;">
+        <p class="muted">⏳ 正在驗證管理員登入狀態...</p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>新莊慈聖宮 廟方專用管理後台（Supabase 雲端同步版）</p>
+    </footer>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden no-print"></div>
+  <div id="toast-root" class="toast-root no-print"></div>
+  <div id="print-area" class="print-only"></div>
+
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- PDF 直接輸出套件 (html2canvas + jsPDF) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- 後台專用模組 -->
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/print.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app-admin.js"></script>
+</body>
+</html>
