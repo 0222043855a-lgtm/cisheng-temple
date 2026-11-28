@@ -622,3 +622,70 @@ table.data-table th {
   letter-spacing: 2px;
   color: var(--primary);
 }
+
+/* v2: 農曆日期選單群組排版 */
+.lunar-select-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .lunar-select-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.leap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1.5px solid #cfc6b8;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.leap-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+/* 問事單拖曳排號樣式 */
+.sheet-admin-card.draggable-card {
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.sheet-admin-card.dragging {
+  opacity: 0.5;
+  border-color: var(--primary);
+}
+.sheet-admin-card.drag-over {
+  border: 2px dashed var(--primary);
+  box-shadow: 0 0 0 3px rgba(139, 30, 30, 0.14);
+}
+.drag-handle {
+  cursor: grab;
+  user-select: none;
+  font-size: 18px;
+  color: var(--muted);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #f3ede4;
+}
+.drag-handle:active { cursor: grabbing; }
+.sub-queue-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 14px;
+}
