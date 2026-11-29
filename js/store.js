@@ -10,7 +10,7 @@ window.Store = (() => {
   async function getEvents(includeDraft = false) {
     let q = sb.from('events').select('*').order('event_date', { ascending: false }).order('created_at', { ascending: false });
     if (!includeDraft) {
-      q = q.in('status', ['open', 'closed']);
+      q = q.in('status', ['open', 'closed']).eq('is_volunteer_only', false);
     }
     const { data, error } = await q;
     if (error) throw error;
@@ -21,6 +21,22 @@ window.Store = (() => {
     const { data, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     return data || null;
+  }
+
+  async function getEventByDirectLink(id) {
+    const { data, error } = await sb.rpc('get_event_by_direct_link', { p_event_id: id });
+    if (error) throw error;
+    return data || null;
+  }
+
+  async function verifyVolunteerAccess(eventId, accessCode = '', phone = '') {
+    const { data, error } = await sb.rpc('verify_volunteer_access', {
+      p_event_id: eventId,
+      p_access_code: String(accessCode || '').trim(),
+      p_phone: String(phone || '').trim()
+    });
+    if (error) throw error;
+    return data || { ok: false, reason: 'error' };
   }
 
   async function getEventApprovedCounts() {
@@ -50,7 +66,10 @@ window.Store = (() => {
       enabled_fields: eventData.enabled_fields || {},
       pickup_options: eventData.pickup_options || [],
       items: eventData.items || [],
-      bank_info: eventData.bank_info || ''
+      bank_info: eventData.bank_info || '',
+      is_volunteer_only: Boolean(eventData.is_volunteer_only),
+      access_code: String(eventData.access_code || '').trim(),
+      require_volunteer_roster: Boolean(eventData.require_volunteer_roster)
     };
     const { data, error } = await sb.from('events').insert(row).select().single();
     if (error) throw error;
@@ -283,6 +302,58 @@ window.Store = (() => {
     if (error) console.warn('upsertSavedContacts error:', error);
   }
 
+  // ---- Volunteers (志工名冊管理) ----
+  async function getVolunteers() {
+    const { data, error } = await sb
+      .from('volunteers')
+      .select('*')
+      .order('is_active', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function createVolunteer(vol) {
+    const row = {
+      id: Utils.uid(),
+      name: String(vol.name || '').trim(),
+      phone: String(vol.phone || '').trim(),
+      role: String(vol.role || '').trim(),
+      note: String(vol.note || '').trim(),
+      is_active: true
+    };
+    const { data, error } = await sb.from('volunteers').insert(row).select().single();
+    if (error) throw error;
+    return data;
+  }
+
+  async function batchUpsertVolunteers(list) {
+    const rows = list
+      .filter(v => v.name && v.phone)
+      .map(v => ({
+        name: String(v.name).trim(),
+        phone: String(v.phone).trim(),
+        role: String(v.role || '').trim(),
+        note: String(v.note || '').trim(),
+        is_active: true
+      }));
+    if (rows.length === 0) return [];
+    const { data, error } = await sb.from('volunteers').upsert(rows, { onConflict: 'phone' }).select();
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function updateVolunteer(id, patch) {
+    const { data, error } = await sb.from('volunteers').update(patch).eq('id', id).select().single();
+    if (error) throw error;
+    return data;
+  }
+
+  async function deleteVolunteer(id) {
+    const { error } = await sb.from('volunteers').delete().eq('id', id);
+    if (error) throw error;
+  }
+
   // ---- Admin Auth (Supabase Auth Email + Password) ----
   async function getAdminSession() {
     const { data } = await sb.auth.getSession();
@@ -302,6 +373,8 @@ window.Store = (() => {
   return {
     getEvents,
     getEventById,
+    getEventByDirectLink,
+    verifyVolunteerAccess,
     getEventApprovedCounts,
     createEvent,
     updateEvent,
@@ -318,6 +391,11 @@ window.Store = (() => {
     mergeMemberIntoSheet,
     lookupSavedContacts,
     upsertSavedContacts,
+    getVolunteers,
+    createVolunteer,
+    batchUpsertVolunteers,
+    updateVolunteer,
+    deleteVolunteer,
     getAdminSession,
     loginAdmin,
     logoutAdmin

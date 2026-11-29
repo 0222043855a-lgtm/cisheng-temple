@@ -2,12 +2,15 @@
  * 雲端正式版 — 廟方管理後台 (Supabase Auth + Async PostgreSQL)
  */
 window.Admin = (() => {
+  let adminView = 'events'; // 'events' | 'volunteers'
   let selectedEventId = null;
   let banshiSubTab = 'sheets';
   let generalFilter = 'all';
   let generalSearch = '';
+  let volSearch = '';
   let cachedEvents = [];
   let cachedRegs = [];
+  let cachedVolunteers = [];
 
   async function render(container) {
     try {
@@ -30,12 +33,24 @@ window.Admin = (() => {
         <div class="section-heading">
           <span>廟方管理後台 <span class="muted" style="font-size:13px;">(${Utils.esc(session.user?.email || '')})</span></span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="Admin.openNewEventModal()">＋ 新增活動</button>
+            <button class="btn ${adminView === 'events' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="Admin.setAdminView('events')">活動管理</button>
+            <button class="btn ${adminView === 'volunteers' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="Admin.setAdminView('volunteers')">志工名冊</button>
+            <button class="btn btn-gold btn-sm" onclick="Admin.openNewEventModal()">＋ 新增活動</button>
             <button class="btn btn-outline btn-sm" onclick="Admin.render(document.getElementById('main-content'))">重新整理</button>
             <button class="btn btn-danger-outline btn-sm" onclick="Admin.logout()">登出</button>
           </div>
         </div>
+        <div id="admin-view-root"></div>
+      `;
 
+      const viewRoot = document.getElementById('admin-view-root');
+      if (adminView === 'volunteers') {
+        cachedVolunteers = await Store.getVolunteers();
+        renderVolunteersView(viewRoot, cachedVolunteers);
+        return;
+      }
+
+      viewRoot.innerHTML = `
         ${events.length === 0 ? `
           <div class="card" style="text-align:center; padding:32px;">
             <h3 style="margin-top:0;">尚未建立任何活動</h3>
@@ -43,20 +58,23 @@ window.Admin = (() => {
             <button class="btn btn-primary" onclick="Admin.openNewEventModal()">＋ 建立第一場活動</button>
           </div>
         ` : `
-          <div class="card" style="padding:14px 18px;">
+          <div class="card" style="padding:16px 20px;">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
               <div style="flex:1; min-width:240px;">
                 <label class="field-label" style="display:block; margin-bottom:4px;">切換管理活動：</label>
                 <select onchange="Admin.selectEvent(this.value)">
                   ${events.map(ev => `
                     <option value="${ev.id}" ${ev.id === selectedEventId ? 'selected' : ''}>
-                      [${ev.event_type === 'banshi' ? '辦事' : '一般'}] ${Utils.esc(ev.title)}（${ev.status === 'open' ? '開放中' : '已關閉'}）
+                      ${ev.is_volunteer_only ? '[志工限定] ' : ''}[${ev.event_type === 'banshi' ? '辦事' : '一般'}] ${Utils.esc(ev.title)}（${ev.status === 'open' ? '開放中' : '已關閉'}）
                     </option>
                   `).join('')}
                 </select>
               </div>
               ${currentEvent ? `
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                  ${currentEvent.is_volunteer_only ? `
+                    <button class="btn btn-gold btn-sm" onclick="Admin.copyVolunteerLink('${currentEvent.id}')">複製志工專屬連結</button>
+                  ` : ''}
                   <button class="btn btn-outline btn-sm" onclick="Admin.openEditDeadlineModal('${currentEvent.id}')">調整截止時間</button>
                   <button class="btn btn-outline btn-sm" onclick="Admin.toggleEventStatus('${currentEvent.id}')">
                     ${currentEvent.status === 'open' ? '關閉報名' : '重新開放'}
@@ -64,6 +82,18 @@ window.Admin = (() => {
                 </div>
               ` : ''}
             </div>
+            ${currentEvent && currentEvent.is_volunteer_only ? `
+              <div class="sub-box" style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="font-size:14px;">
+                  <span class="badge badge-general">志工限定（已隱藏於公開首頁）</span>
+                  <span class="muted">
+                    密語：<strong>${currentEvent.access_code ? Utils.esc(currentEvent.access_code) : '免密語'}</strong>
+                    ｜ 志工名冊驗證：<strong>${currentEvent.require_volunteer_roster ? '已開啟' : '未開啟'}</strong>
+                  </span>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="Admin.copyVolunteerLink('${currentEvent.id}')">複製連結貼至志工群組</button>
+              </div>
+            ` : ''}
           </div>
 
           <div id="admin-event-panel"><div class="card"><p class="muted">載入報名名單中...</p></div></div>
@@ -126,6 +156,193 @@ window.Admin = (() => {
     await Store.logoutAdmin();
     App.toast('已登出後台');
     render(document.getElementById('main-content'));
+  }
+
+  function setAdminView(view) {
+    adminView = view;
+    render(document.getElementById('main-content'));
+  }
+
+  function copyVolunteerLink(eventId) {
+    const baseUrl = window.location.href.split('?')[0].replace(/admin\.html$/i, 'index.html');
+    const url = `${baseUrl}?event=${eventId}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url)
+        .then(() => App.toast('已複製志工專屬報名連結！可直接貼至志工 LINE 群組'))
+        .catch(() => prompt('請複製以下志工專屬連結：', url));
+    } else {
+      prompt('請複製以下志工專屬連結：', url);
+    }
+  }
+
+  // ============================================================
+  // 志工名冊管理視圖
+  // ============================================================
+  function renderVolunteersView(container, list) {
+    const activeCount = list.filter(v => v.is_active).length;
+    const filtered = list.filter(v => {
+      if (!volSearch.trim()) return true;
+      const kw = volSearch.trim().toLowerCase();
+      return `${v.name} ${v.phone} ${v.role || ''} ${v.note || ''}`.toLowerCase().includes(kw);
+    });
+
+    container.innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-value">${activeCount}</div><div class="stat-label">啟用中志工</div></div>
+        <div class="stat-card"><div class="stat-value">${list.length}</div><div class="stat-label">名冊總人數</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">新增志工</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="field-label">志工姓名<span class="req">*</span></label>
+            <input type="text" id="vol-name" placeholder="例：王大明" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">手機號碼<span class="req">*</span></label>
+            <input type="tel" id="vol-phone" placeholder="例：0912345678" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">組別／職稱（選填）</label>
+            <input type="text" id="vol-role" placeholder="例：服務組、誦經團、機動組" />
+          </div>
+          <div class="form-group">
+            <label class="field-label">備註（選填）</label>
+            <input type="text" id="vol-note" placeholder="選填備註" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="Admin.addVolunteer()">＋ 加入名冊</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.openBatchVolunteerModal()">批次貼上匯入</button>
+          <button class="btn btn-outline btn-sm" onclick="Admin.exportVolunteersCSV()">匯出名冊 CSV</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <strong style="font-size:17px;">志工名冊清單（${filtered.length} 人）</strong>
+          <input type="text" style="width:240px;" placeholder="搜尋姓名／手機／組別" value="${Utils.esc(volSearch)}"
+            oninput="Admin.setVolSearch(this.value)" />
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>姓名</th>
+                <th>手機號碼</th>
+                <th>組別／職稱</th>
+                <th>狀態</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length === 0 ? `<tr><td colspan="5" class="muted">目前名冊內尚無符合條件的志工</td></tr>` : ''}
+              ${filtered.map(v => `
+                <tr>
+                  <td><strong>${Utils.esc(v.name)}</strong>${v.note ? `<div class="muted">${Utils.esc(v.note)}</div>` : ''}</td>
+                  <td>${Utils.esc(v.phone)}</td>
+                  <td>${Utils.esc(v.role || '—')}</td>
+                  <td>${v.is_active ? '<span class="badge badge-open">啟用中</span>' : '<span class="badge badge-gray">已停用</span>'}</td>
+                  <td>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button class="btn btn-outline btn-sm" onclick="Admin.toggleVolunteerActive('${v.id}', ${!v.is_active})">${v.is_active ? '停用' : '啟用'}</button>
+                      <button class="btn btn-danger-outline btn-sm" onclick="Admin.removeVolunteer('${v.id}', '${Utils.esc(v.name)}')">刪除</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function setVolSearch(v) {
+    volSearch = v;
+    const root = document.getElementById('admin-view-root');
+    if (root) renderVolunteersView(root, cachedVolunteers);
+  }
+
+  async function addVolunteer() {
+    const name = document.getElementById('vol-name').value.trim();
+    const phone = document.getElementById('vol-phone').value.trim();
+    const role = document.getElementById('vol-role').value.trim();
+    const note = document.getElementById('vol-note').value.trim();
+    if (!name || !phone) {
+      App.toast('請輸入志工姓名與手機號碼');
+      return;
+    }
+    try {
+      await Store.createVolunteer({ name, phone, role, note });
+      App.toast(`已將「${name}」加入志工名冊`);
+      render(document.getElementById('main-content'));
+    } catch (err) {
+      App.toast('新增失敗：' + (err.message || '手機號碼可能已重複'));
+    }
+  }
+
+  function openBatchVolunteerModal() {
+    App.openModal(
+      '批次匯入志工名冊',
+      `
+        <p class="muted" style="margin-top:0;">每行一位志工，格式為：<code>姓名,手機號碼,組別(選填)</code>（若手機已存在將自動更新姓名與組別）</p>
+        <div class="form-group">
+          <textarea id="batch-vol-text" rows="7" placeholder="王大明,0912345678,服務組&#10;林小美,0922333444,誦經團&#10;陳志豪,0933444555"></textarea>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button class="btn btn-outline" onclick="App.closeModal()">取消</button>
+          <button class="btn btn-primary" onclick="Admin.submitBatchVolunteers()">開始匯入 ✓</button>
+        </div>
+      `
+    );
+  }
+
+  async function submitBatchVolunteers() {
+    const raw = document.getElementById('batch-vol-text').value.trim();
+    if (!raw) {
+      App.toast('請貼上志工名單');
+      return;
+    }
+    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    const list = lines.map(line => {
+      const [name, phone, role] = line.split(/[,，\t]+/);
+      return { name: (name || '').trim(), phone: (phone || '').trim(), role: (role || '').trim() };
+    }).filter(v => v.name && v.phone);
+
+    if (list.length === 0) {
+      App.toast('格式不正確，請確認每行皆包含姓名與手機');
+      return;
+    }
+    try {
+      await Store.batchUpsertVolunteers(list);
+      App.closeModal();
+      App.toast(`已成功匯入 ${list.length} 位志工！`);
+      render(document.getElementById('main-content'));
+    } catch (err) {
+      App.toast('匯入失敗：' + (err.message || ''));
+    }
+  }
+
+  async function toggleVolunteerActive(id, nextActive) {
+    await Store.updateVolunteer(id, { is_active: nextActive });
+    App.toast(nextActive ? '已重新啟用該志工' : '已停用該志工');
+    render(document.getElementById('main-content'));
+  }
+
+  async function removeVolunteer(id, name) {
+    if (!confirm(`確定要從志工名冊刪除「${name}」嗎？`)) return;
+    await Store.deleteVolunteer(id);
+    App.toast(`已刪除「${name}」`);
+    render(document.getElementById('main-content'));
+  }
+
+  function exportVolunteersCSV() {
+    const headers = ['姓名', '手機號碼', '組別／職稱', '狀態', '備註'];
+    const rows = cachedVolunteers.map(v => [v.name, v.phone, v.role || '', v.is_active ? '啟用中' : '已停用', v.note || '']);
+    Utils.downloadCSV('新莊慈聖宮_志工名冊.csv', headers, rows);
+    App.toast('已匯出志工名冊 CSV');
   }
 
   function selectEvent(id) {
@@ -1103,6 +1320,24 @@ window.Admin = (() => {
           </div>
         </div>
 
+        <div class="sub-box" style="margin-bottom:14px;">
+          <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
+            <input type="checkbox" id="ne-vol-only" style="width:17px; height:17px; accent-color:var(--primary);"
+              onchange="document.getElementById('ne-vol-opts').style.display=this.checked?'block':'none'" />
+            僅限志工參加（隱藏於公開首頁，產生志工專屬連結）
+          </label>
+          <div id="ne-vol-opts" style="display:none; margin-top:12px;">
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="field-label">通關密語（選填，留空則志工點專屬連結直接報名）</label>
+              <input type="text" id="ne-access-code" placeholder="留空表示免密語；亦可設如：1688" />
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; font-size:14.5px; cursor:pointer;">
+              <input type="checkbox" id="ne-req-roster" style="width:16px; height:16px; accent-color:var(--primary);" />
+              同時驗證「志工名冊」手機號碼（僅名冊內啟用之志工可報名）
+            </label>
+          </div>
+        </div>
+
         <div id="ne-general-fields" style="display:none;">
           <div class="sub-box" style="margin-bottom:12px;">
             <label class="field-label">啟用收集欄位（勾選）</label>
@@ -1179,6 +1414,10 @@ window.Admin = (() => {
       });
     }
 
+    const isVolOnly = document.getElementById('ne-vol-only').checked;
+    const accessCode = isVolOnly ? document.getElementById('ne-access-code').value.trim() : '';
+    const reqRoster = isVolOnly ? document.getElementById('ne-req-roster').checked : false;
+
     try {
       const created = await Store.createEvent({
         event_type: type,
@@ -1190,12 +1429,16 @@ window.Admin = (() => {
         max_participants: null,
         enabled_fields,
         bank_info,
-        items
+        items,
+        is_volunteer_only: isVolOnly,
+        access_code: accessCode,
+        require_volunteer_roster: reqRoster
       });
 
+      adminView = 'events';
       selectedEventId = created.id;
       App.closeModal();
-      App.toast('已成功建立新活動並同步至雲端！');
+      App.toast(isVolOnly ? '已建立志工限定活動！可點「複製志工專屬連結」分享至志工群組' : '已成功建立新活動並同步至雲端！');
       render(document.getElementById('main-content'));
     } catch (err) {
       App.toast('建立失敗：' + (err.message || ''));
@@ -1204,6 +1447,15 @@ window.Admin = (() => {
 
   return {
     render,
+    setAdminView,
+    copyVolunteerLink,
+    setVolSearch,
+    addVolunteer,
+    openBatchVolunteerModal,
+    submitBatchVolunteers,
+    toggleVolunteerActive,
+    removeVolunteer,
+    exportVolunteersCSV,
     doLogin,
     logout,
     selectEvent,

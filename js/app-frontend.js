@@ -54,7 +54,13 @@ window.App = (() => {
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    navigate('home');
+    const params = new URLSearchParams(window.location.search);
+    const directEventId = params.get('event');
+    if (directEventId) {
+      Frontend.openDirectEvent(directEventId);
+    } else {
+      navigate('home');
+    }
   });
 
   return {

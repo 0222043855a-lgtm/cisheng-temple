@@ -116,6 +116,133 @@ window.Frontend = (() => {
     };
   }
 
+  async function openDirectEvent(eventId) {
+    const main = document.getElementById('main-content');
+    main.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><p class="muted">正在載入活動資料...</p></div>`;
+    try {
+      const event = await Store.getEventByDirectLink(eventId);
+      if (!event) {
+        main.innerHTML = `
+          <div class="card" style="text-align:center; padding:32px;">
+            <h3 style="margin-top:0;">找不到此活動</h3>
+            <p class="muted">此專屬連結可能已失效或活動尚未開放。</p>
+            <button class="btn btn-primary" onclick="App.navigate('home')">前往公開活動列表</button>
+          </div>
+        `;
+        return;
+      }
+      if (event.status === 'closed') {
+        main.innerHTML = `
+          <div class="card" style="text-align:center; padding:32px;">
+            <span class="badge badge-gray">已關閉報名</span>
+            <h3 style="margin:10px 0 6px;">${Utils.esc(event.title)}</h3>
+            <p class="muted">本活動目前已結束報名，感謝您的參與。</p>
+            <button class="btn btn-outline" onclick="App.navigate('home')">前往公開活動列表</button>
+          </div>
+        `;
+        return;
+      }
+
+      const needsVerify = Boolean(event.has_access_code || event.require_volunteer_roster);
+      if (needsVerify) {
+        renderVolunteerGate(main, event);
+      } else {
+        startRegisterWithEvent(event);
+      }
+    } catch (err) {
+      main.innerHTML = `<div class="alert alert-danger">載入專屬活動失敗：${Utils.esc(err.message || '')}</div>`;
+    }
+  }
+
+  function renderVolunteerGate(container, event) {
+    window._pendingVolunteerEvent = event;
+    container.innerHTML = `
+      <div class="card" style="max-width:520px; margin:20px auto;">
+        <div style="margin-bottom:8px;">
+          <span class="badge badge-general">志工限定活動</span>
+          <span class="badge ${event.event_type === 'banshi' ? 'badge-banshi' : 'badge-gray'}">${event.event_type === 'banshi' ? '辦事（問事）' : '宮廟活動'}</span>
+        </div>
+        <h2 style="margin:6px 0 8px;">${Utils.esc(event.title)}</h2>
+        <p class="muted" style="margin:0 0 18px;">活動日期：${Utils.esc(Utils.toRocDate(event.event_date))}。本活動僅限慈聖宮志工參加，請完成下方驗證後進入報名。</p>
+
+        ${event.has_access_code ? `
+          <div class="form-group">
+            <label class="field-label">通關密語<span class="req">*</span></label>
+            <input type="password" id="vg-code" placeholder="請輸入廟方提供之通關密語" onkeydown="if(event.key==='Enter') Frontend.submitVolunteerGate()" />
+          </div>
+        ` : ''}
+
+        ${event.require_volunteer_roster ? `
+          <div class="form-group">
+            <label class="field-label">志工登記手機號碼<span class="req">*</span></label>
+            <input type="tel" id="vg-phone" placeholder="請輸入志工名冊內登記之手機" onkeydown="if(event.key==='Enter') Frontend.submitVolunteerGate()" />
+          </div>
+        ` : ''}
+
+        <div id="vg-err"></div>
+        <button class="btn btn-primary btn-block" id="vg-btn" onclick="Frontend.submitVolunteerGate()">驗證並進入報名 →</button>
+      </div>
+    `;
+  }
+
+  async function submitVolunteerGate() {
+    const event = window._pendingVolunteerEvent;
+    if (!event) return;
+    const codeEl = document.getElementById('vg-code');
+    const phoneEl = document.getElementById('vg-phone');
+    const errBox = document.getElementById('vg-err');
+    const btn = document.getElementById('vg-btn');
+
+    const code = codeEl ? codeEl.value.trim() : '';
+    const phone = phoneEl ? phoneEl.value.trim() : '';
+
+    if (event.has_access_code && !code) {
+      errBox.innerHTML = `<div class="alert alert-warn">請輸入通關密語</div>`;
+      return;
+    }
+    if (event.require_volunteer_roster && !phone) {
+      errBox.innerHTML = `<div class="alert alert-warn">請輸入志工登記手機號碼</div>`;
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = '驗證中...'; }
+    try {
+      const res = await Store.verifyVolunteerAccess(event.id, code, phone);
+      if (!res.ok) {
+        const msg =
+          res.reason === 'wrong_code'
+            ? '通關密語不正確，請重新確認。'
+            : res.reason === 'not_volunteer'
+              ? '查無此手機號碼，本活動僅限慈聖宮志工名冊內啟用之志工參加。如需建檔請洽廟方。'
+              : '驗證失敗，請稍後再試。';
+        errBox.innerHTML = `<div class="alert alert-danger">${msg}</div>`;
+        if (btn) { btn.disabled = false; btn.textContent = '驗證並進入報名 →'; }
+        return;
+      }
+      App.toast(res.volunteer ? `歡迎志工 ${res.volunteer.name}！` : '驗證通過！');
+      startRegisterWithEvent(event, res.volunteer || null);
+    } catch (err) {
+      errBox.innerHTML = `<div class="alert alert-danger">驗證過程發生錯誤：${Utils.esc(err.message || '')}</div>`;
+      if (btn) { btn.disabled = false; btn.textContent = '驗證並進入報名 →'; }
+    }
+  }
+
+  function startRegisterWithEvent(event, volunteerPrefill = null) {
+    const firstMember = createEmptyMember(event, volunteerPrefill ? { member_name: volunteerPrefill.name } : {});
+    formState = {
+      event,
+      rep_name: volunteerPrefill ? volunteerPrefill.name : '',
+      rep_phone: volunteerPrefill ? volunteerPrefill.phone : '',
+      payment_method: event.event_type === 'banshi' ? 'free' : 'cash',
+      transfer_last5: '',
+      note: '',
+      saveContacts: true,
+      savePin: '',
+      members: [firstMember]
+    };
+    App.navigate('register');
+  }
+
   async function openRegister(eventId) {
     let event = cachedEvents.find(e => e.id === eventId);
     if (!event) event = await Store.getEventById(eventId);
@@ -123,18 +250,7 @@ window.Frontend = (() => {
       App.toast('找不到該活動');
       return;
     }
-    formState = {
-      event,
-      rep_name: '',
-      rep_phone: '',
-      payment_method: event.event_type === 'banshi' ? 'free' : 'cash',
-      transfer_last5: '',
-      note: '',
-      saveContacts: true,
-      savePin: '',
-      members: [createEmptyMember(event)]
-    };
-    App.navigate('register');
+    startRegisterWithEvent(event);
   }
 
   function renderRegister(container) {
@@ -153,6 +269,7 @@ window.Frontend = (() => {
       </div>
 
       <div class="card">
+        ${event.is_volunteer_only ? `<span class="badge badge-general">志工限定活動</span>` : ''}
         <span class="badge ${isBanshi ? 'badge-banshi' : 'badge-general'}">${isBanshi ? '辦事（問事）報名' : '活動報名'}</span>
         <h2 style="margin:8px 0 6px;">${Utils.esc(event.title)}</h2>
         <p class="muted" style="margin:0;">活動日期：${Utils.esc(Utils.toRocDate(event.event_date))} ｜ 正式截止：${Utils.esc(Utils.formatDateTime(event.registration_deadline))}</p>
@@ -1081,6 +1198,8 @@ window.Frontend = (() => {
 
   return {
     renderHome,
+    openDirectEvent,
+    submitVolunteerGate,
     openRegister,
     renderRegister,
     updateRep,
