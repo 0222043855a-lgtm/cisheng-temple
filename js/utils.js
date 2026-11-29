@@ -138,6 +138,9 @@ window.Utils = (() => {
       fuList.push(`車符${plate}`);
     }
     if (talisman.jingfu) fuList.push('淨符');
+    if (talisman.xiaoren) fuList.push('小人符');
+    if (talisman.bingfu) fuList.push('病符');
+    if (talisman.bixie) fuList.push('避邪符');
     if (talisman.other && talisman.other.trim()) {
       fuList.push(talisman.other.trim());
     }

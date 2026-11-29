@@ -106,7 +106,9 @@ window.Frontend = (() => {
           pingan: false,
           chefu: false,
           chefuPlate: '',
-          jingfu: false,
+          xiaoren: false,
+          bingfu: false,
+          bixie: false,
           other: ''
         },
         summary1: '',
@@ -359,7 +361,7 @@ window.Frontend = (() => {
 
         <div class="form-group">
           <label class="field-label">給廟方的備註（選填）</label>
-          <textarea rows="2" placeholder="若有特殊需求請填寫於此" oninput="Frontend.updateRep('note', this.value)">${Utils.esc(formState.note)}</textarea>
+          <textarea rows="2" placeholder="${isBanshi ? '若有特殊需求請填寫於此（如偏好時間等，廟方會盡量安排）' : '若有特殊需求請填寫於此'}" oninput="Frontend.updateRep('note', this.value)">${Utils.esc(formState.note)}</textarea>
         </div>
 
         <div class="sub-box">
@@ -576,8 +578,14 @@ window.Frontend = (() => {
             <label class="chip-label ${t.chefu ? 'checked' : ''}">
               <input type="checkbox" ${t.chefu ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'chefu', this.checked)" /> 車符
             </label>
-            <label class="chip-label ${t.jingfu ? 'checked' : ''}">
-              <input type="checkbox" ${t.jingfu ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'jingfu', this.checked)" /> 淨符
+            <label class="chip-label ${t.xiaoren ? 'checked' : ''}">
+              <input type="checkbox" ${t.xiaoren ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'xiaoren', this.checked)" /> 小人符
+            </label>
+            <label class="chip-label ${t.bingfu ? 'checked' : ''}">
+              <input type="checkbox" ${t.bingfu ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'bingfu', this.checked)" /> 病符
+            </label>
+            <label class="chip-label ${t.bixie ? 'checked' : ''}">
+              <input type="checkbox" ${t.bixie ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'bixie', this.checked)" /> 避邪符
             </label>
             <label class="chip-label ${t.huanxian ? 'checked' : ''}">
               <input type="checkbox" ${t.huanxian ? 'checked' : ''} onchange="Frontend.toggleTalisman(${idx}, 'huanxian', this.checked)" /> 換線
@@ -1054,11 +1062,15 @@ window.Frontend = (() => {
           </div>
         ` : ''}
 
-        <div class="reg-code-box">
-          <div class="muted">報名編號（日後只要至「查詢／補件」輸入代表人手機號碼即可查詢）</div>
-          <div class="reg-code-text">${Utils.esc(reg.reg_code)}</div>
-          <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="Frontend.copyRegCode('${reg.reg_code}')">複製報名編號</button>
-        </div>
+        ${!isBanshi ? `
+          <div class="reg-code-box">
+            <div class="muted">報名編號（日後只要至「查詢／補件」輸入代表人手機號碼即可查詢）</div>
+            <div class="reg-code-text">${Utils.esc(reg.reg_code)}</div>
+            <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="Frontend.copyRegCode('${reg.reg_code}')">複製報名編號</button>
+          </div>
+        ` : `
+          <p class="muted" style="margin:12px 0 16px;">日後只要至「查詢／補件」輸入代表人手機號碼，即可查詢報名狀態。</p>
+        `}
 
         <div style="text-align:left; background:#faf7f2; padding:14px; border-radius:10px; margin-bottom:16px;">
           <div><strong>代表人：</strong>${Utils.esc(reg.rep_name)}（${Utils.esc(reg.rep_phone)}）</div>
@@ -1131,7 +1143,7 @@ window.Frontend = (() => {
                 <div>${approvalMap[rec.approval_status] || ''} ${payMap[rec.payment_status] || ''}</div>
               </div>
               <div style="margin-bottom:12px;">
-                <div><strong>報名編號：</strong>${Utils.esc(rec.reg_code)} ｜ <span class="muted">${Utils.esc(Utils.formatDateTime(rec.created_at))}</span></div>
+                ${!isBanshi ? `<div><strong>報名編號：</strong>${Utils.esc(rec.reg_code)} ｜ <span class="muted">${Utils.esc(Utils.formatDateTime(rec.created_at))}</span></div>` : `<div><strong>報名時間：</strong><span class="muted">${Utils.esc(Utils.formatDateTime(rec.created_at))}</span></div>`}
                 <div><strong>代表人：</strong>${Utils.esc(rec.rep_name)}（${Utils.esc(rec.rep_phone)}）</div>
                 <div><strong>參加人員：</strong>${(rec.members || []).map(m => Utils.esc(m.member_name)).join('、')}</div>
                 ${!isBanshi ? `<div><strong>應繳金額：</strong>NT$ ${Number(rec.total_amount || 0).toLocaleString()}</div>` : ''}

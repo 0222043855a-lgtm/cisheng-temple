@@ -978,7 +978,9 @@ window.Admin = (() => {
           <div class="chip-group">
             <label class="chip-label"><input type="checkbox" id="os-pingan" /> 平安符</label>
             <label class="chip-label"><input type="checkbox" id="os-chefu" onchange="document.getElementById('os-chefu-wrap').style.display=this.checked?'block':'none'" /> 車符</label>
-            <label class="chip-label"><input type="checkbox" id="os-jingfu" /> 淨符</label>
+            <label class="chip-label"><input type="checkbox" id="os-xiaoren" /> 小人符</label>
+            <label class="chip-label"><input type="checkbox" id="os-bingfu" /> 病符</label>
+            <label class="chip-label"><input type="checkbox" id="os-bixie" /> 避邪符</label>
             <label class="chip-label"><input type="checkbox" id="os-hx" onchange="document.getElementById('os-hx-wrap').style.display=this.checked?'block':'none'" /> 換線</label>
           </div>
           <div id="os-chefu-wrap" style="display:none; margin-top:8px;">
@@ -1092,7 +1094,9 @@ window.Admin = (() => {
       pingan: document.getElementById('os-pingan').checked,
       chefu: document.getElementById('os-chefu').checked,
       chefuPlate: document.getElementById('os-chefu-plate').value.trim(),
-      jingfu: document.getElementById('os-jingfu').checked,
+      xiaoren: document.getElementById('os-xiaoren').checked,
+      bingfu: document.getElementById('os-bingfu').checked,
+      bixie: document.getElementById('os-bixie').checked,
       huanxian: document.getElementById('os-hx').checked,
       huanxianType: hxRadio ? hxRadio.value : '單圈',
       other: document.getElementById('os-other-fu').value.trim()
